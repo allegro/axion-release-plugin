@@ -14,13 +14,13 @@ internal abstract class TagsSource : ValueSource<Tags, Parameters> {
 
     override fun obtain(): Tags {
         val executionContext = ExecutionContexts.resolve(parameters.environment.get())
-        val repository = Adapters.tagReader(
+        val tagReader = Adapters.tagReader(
             parameters.backend.get(),
             executionContext,
             parameters.directory.get().asFile,
             parameters.offline.get(),
         )
-        return repository.resolveTags(parameters.prefix.get(), parameters.tagLookup.get())
+        return tagReader.resolveTags(parameters.prefix.get(), parameters.tagLookup.get())
     }
 
     internal interface Parameters : ValueSourceParameters {

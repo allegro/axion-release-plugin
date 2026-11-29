@@ -13,11 +13,12 @@ internal abstract class RepositoryMetadataSource : ValueSource<RepositoryMetadat
 
     override fun obtain(): RepositoryMetadata {
         val executionContext = ExecutionContexts.resolve(parameters.environment.get())
-        return Adapters.metadataReader(
+        val metadataReader = Adapters.metadataReader(
             parameters.backend.get(),
             executionContext,
             parameters.directory.get().asFile,
-        ).readMetadata()
+        )
+        return metadataReader.readMetadata()
     }
 
     internal interface Parameters : ValueSourceParameters {
