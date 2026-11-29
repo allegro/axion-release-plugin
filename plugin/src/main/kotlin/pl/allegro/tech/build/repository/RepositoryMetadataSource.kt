@@ -10,6 +10,7 @@ import pl.allegro.tech.build.extension.Backend
 import pl.allegro.tech.build.repository.RepositoryMetadataSource.Parameters
 
 internal abstract class RepositoryMetadataSource : ValueSource<RepositoryMetadata, Parameters> {
+
     override fun obtain(): RepositoryMetadata {
         val executionContext = ExecutionContexts.resolve(parameters.environment.get())
         return Adapters.metadataReader(

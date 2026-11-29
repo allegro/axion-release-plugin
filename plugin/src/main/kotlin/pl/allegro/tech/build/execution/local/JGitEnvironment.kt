@@ -8,7 +8,7 @@ import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 import pl.allegro.tech.build.versioning.VersionTag
 import pl.allegro.tech.build.versioning.highestVersionTag
 import pl.allegro.tech.build.versioning.versionTags
@@ -31,7 +31,7 @@ internal class JGitEnvironment(
         )
     }
 
-    override fun resolveTags(prefix: String, tagLookup: TagLookup): TagSelection = withGit { git ->
+    override fun resolveTags(prefix: String, tagLookup: TagLookup): Tags = withGit { git ->
         val head = git.repository.resolve("HEAD")?.name ?: error("HEAD commit not found")
         val names = git.tagList().call().filter { ref ->
             val peeled = git.repository.refDatabase.peel(ref)
@@ -43,7 +43,7 @@ internal class JGitEnvironment(
             TagLookup.HIGHEST_REACHABLE -> highestReachableVersionTag(git, prefix)
             TagLookup.HIGHEST_GLOBAL -> highestVersionTag(git, prefix)
         }
-        TagSelection(exact?.name, base?.name)
+        Tags(exact?.name, base?.name)
     }
 
     private fun highestVersionTag(git: Git, prefix: String): VersionTag? {

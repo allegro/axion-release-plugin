@@ -9,7 +9,7 @@ import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.extension.VersionCreator
 import pl.allegro.tech.build.extension.VersionCreatorType
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 
 class VersionResolverTest {
     private val metadata = RepositoryMetadata("0123456789", "feature/foo", "main")
@@ -22,6 +22,14 @@ class VersionResolverTest {
         versionCreator = VersionCreatorType.VERSION_WITH_BRANCH,
         release = false,
     )
+    private val mainConfig = config.copy(versionCreator = VersionCreatorType.VERSION)
+
+    private fun resolver(
+        config: BranchConfig,
+        initialVersion: String = "0.1.0",
+        initialVersionOverride: String? = null,
+        metadata: RepositoryMetadata = this.metadata,
+    ) = VersionResolver(metadata, initialVersion, initialVersionOverride, config)
 
     @Test
     fun `version contract covers exact tags initial versions increments and prereleases`() {
@@ -39,9 +47,7 @@ class VersionResolverTest {
             Case(null, "v2.0.0-rc.1+build.7", Increment.PATCH, "2.0.1-feature-foo-SNAPSHOT", "2.0.1", snapshot = true),
         )
         for (case in cases) {
-            val result = VersionResolver.resolve(
-                metadata, TagSelection(case.exact, case.base), config.copy(increment = case.increment), "0.1.0",
-            )
+            val result = resolver(config.copy(increment = case.increment)).resolve(Tags(case.exact, case.base))
             assertEquals(case.current, result.currentVersion, case.toString())
             assertEquals(Version.parse(case.next), result.nextVersion, case.toString())
             assertEquals(Version.parse((case.exact ?: case.base)?.removePrefix("v") ?: "0.1.0"), result.baseVersion)
@@ -59,11 +65,23 @@ class VersionResolverTest {
             assertEquals(metadata.revision, position.revision)
             "$version/${position.branch}/${position.shortRevision}"
         })
-        val tags = TagSelection(null, "v1.2.3")
-        assertEquals("1.2.4-feature-foo-0123456-SNAPSHOT", VersionResolver.resolve(metadata, tags, custom, "0.1.0").currentVersion)
-        assertEquals("1.2.4/feature/foo/0123456-SNAPSHOT", VersionResolver.resolve(metadata, tags, custom.copy(sanitize = false), "0.1.0").currentVersion)
+        val tags = Tags(null, "v1.2.3")
+        assertEquals("1.2.4-feature-foo-0123456-SNAPSHOT", resolver(custom).resolve(tags).currentVersion)
+        assertEquals("1.2.4/feature/foo/0123456-SNAPSHOT", resolver(custom.copy(sanitize = false)).resolve(tags).currentVersion)
         val exact = config.copy(versionCreator = VersionCreator { _, _ -> error("Exact tags must bypass formatting") })
-        assertEquals("1.2.3", VersionResolver.resolve(metadata, TagSelection("v1.2.3", null), exact, "0.1.0").currentVersion)
-        assertFailsWith<IllegalArgumentException> { VersionResolver.resolve(metadata, tags, config, "1.0.0.beta.1") }
+        assertEquals("1.2.3", resolver(exact).resolve(Tags("v1.2.3", null)).currentVersion)
+        assertFailsWith<IllegalArgumentException> { resolver(config, initialVersion = "1.0.0.beta.1").resolve(tags) }
+    }
+
+    @Test
+    fun `initial version override takes precedence and remains validated on tagged builds`() {
+        val main = RepositoryMetadata("revision", "main", "main")
+        fun withOverride(override: String?) = resolver(mainConfig, "0.2.0", override, main)
+
+        assertEquals("0.2.0-SNAPSHOT", withOverride(null).resolve(Tags(null, null)).currentVersion)
+        assertEquals("0.3.0-SNAPSHOT", withOverride("0.3.0").resolve(Tags(null, null)).currentVersion)
+        assertFailsWith<IllegalArgumentException> {
+            withOverride("invalid").resolve(Tags("v1.2.3", "v1.2.3"))
+        }
     }
 }

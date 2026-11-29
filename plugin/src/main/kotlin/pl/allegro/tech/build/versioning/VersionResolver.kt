@@ -5,21 +5,23 @@ import pl.allegro.tech.build.VersionInfo
 import pl.allegro.tech.build.extension.Increment
 import pl.allegro.tech.build.extension.Position
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 
-internal object VersionResolver {
-    fun resolve(
-        metadata: RepositoryMetadata,
-        tags: TagSelection,
-        config: BranchConfig,
-        initialVersion: String,
-    ): VersionInfo {
+internal class VersionResolver(
+    private val metadata: RepositoryMetadata,
+    initialVersion: String,
+    initialVersionOverride: String?,
+    private val branchConfig: BranchConfig
+) {
+    private val initialVersion = initialVersionOverride ?: initialVersion
+
+    fun resolve(tags: Tags): VersionInfo {
         val initial = Version.tryParse(initialVersion).orElseThrow {
             IllegalArgumentException("tagline.initialVersion must be a SemVer version: $initialVersion")
         }
-        val exact = parse(tags.exactTag, config.tagPrefix)
-        val base = exact ?: parse(tags.baseTag, config.tagPrefix)
-        val candidate = if (base == null) initial else increment(base.version, config.increment)
+        val exact = parse(tags.exactTag, branchConfig.tagPrefix)
+        val base = exact ?: parse(tags.baseTag, branchConfig.tagPrefix)
+        val candidate = if (base == null) initial else increment(base.version, branchConfig.increment)
         if (exact != null) {
             return VersionInfo(
                 currentVersion = exact.version.toString(),
@@ -32,10 +34,10 @@ internal object VersionResolver {
             )
         }
         val position = Position(metadata.revision, metadata.branch, onTag = false)
-        val decorated = config.versionCreator.create(candidate.toString(), position)
+        val decorated = branchConfig.versionCreator.create(candidate.toString(), position)
         require(decorated.isNotBlank()) { "tagline versionCreator must return a nonempty version" }
-        val version = decorated + if (config.snapshot.enabled) config.snapshot.suffix else ""
-        val current = if (config.sanitize) version.replace(Regex("[^A-Za-z0-9._-]"), "-") else version
+        val version = decorated + if (branchConfig.snapshot.enabled) branchConfig.snapshot.suffix else ""
+        val current = if (branchConfig.sanitize) version.replace(Regex("[^A-Za-z0-9._-]"), "-") else version
         return VersionInfo(
             currentVersion = current,
             nextVersion = candidate,
@@ -43,7 +45,7 @@ internal object VersionResolver {
             releaseTag = null,
             revision = metadata.revision,
             branch = metadata.branch,
-            snapshot = config.snapshot.enabled,
+            snapshot = branchConfig.snapshot.enabled,
         )
     }
 

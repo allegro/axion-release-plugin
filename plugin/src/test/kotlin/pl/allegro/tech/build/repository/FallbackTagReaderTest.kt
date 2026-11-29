@@ -14,7 +14,7 @@ import pl.allegro.tech.build.extension.TagLookup
 class FallbackTagReaderTest {
     @Test
     fun `successful empty lookup stays authoritative and does not create local reader`() {
-        val empty = TagSelection(null, null)
+        val empty = Tags(null, null)
         val reader = FallbackTagReader(
             preferred = TagReader { _, _ -> empty },
             fallback = { error("An empty API response must not trigger fallback") },
@@ -25,7 +25,7 @@ class FallbackTagReaderTest {
 
     @Test
     fun `provider refusal reports its reason and uses the local reader`() {
-        val localTags = TagSelection(null, "v1.2.3")
+        val localTags = Tags(null, "v1.2.3")
         for (reason in listOf("Reachable history is unavailable", "Offline mode prevents CI tag API lookup")) {
             val reported = mutableListOf<String?>()
             val reader = FallbackTagReader(
@@ -47,7 +47,7 @@ class FallbackTagReaderTest {
         val reader = FallbackTagReader(
             preferred = TagReader { prefix, _ ->
                 require(prefix == "v") { "Invalid event tag prefix" }
-                TagSelection("v1.2.3", "v1.2.3")
+                Tags("v1.2.3", "v1.2.3")
             },
             fallback = { error("Event validation must not trigger fallback") },
         )

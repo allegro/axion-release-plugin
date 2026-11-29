@@ -3,7 +3,7 @@ package pl.allegro.tech.build.execution
 import pl.allegro.tech.build.execution.ci.EventTrigger
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 
 internal sealed interface ExecutionContext {
     data class Local(
@@ -16,6 +16,6 @@ internal sealed interface ExecutionContext {
         val event: EventTrigger
         val fallback: Local
 
-        fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): TagSelection
+        fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags
     }
 }

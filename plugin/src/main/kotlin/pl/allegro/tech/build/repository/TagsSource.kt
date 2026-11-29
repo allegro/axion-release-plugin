@@ -8,11 +8,11 @@ import org.gradle.api.provider.ValueSourceParameters
 import pl.allegro.tech.build.execution.ExecutionContexts
 import pl.allegro.tech.build.extension.Backend
 import pl.allegro.tech.build.extension.TagLookup
-import pl.allegro.tech.build.repository.RepositoryTagsSource.Parameters
+import pl.allegro.tech.build.repository.TagsSource.Parameters
 
-internal abstract class RepositoryTagsSource : ValueSource<TagSelection, Parameters> {
+internal abstract class TagsSource : ValueSource<Tags, Parameters> {
 
-    override fun obtain(): TagSelection {
+    override fun obtain(): Tags {
         val executionContext = ExecutionContexts.resolve(parameters.environment.get())
         val repository = Adapters.tagReader(
             parameters.backend.get(),

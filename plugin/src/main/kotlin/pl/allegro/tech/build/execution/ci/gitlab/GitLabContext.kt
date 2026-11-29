@@ -8,7 +8,7 @@ import pl.allegro.tech.build.execution.ci.ExecutionContextResolver
 import pl.allegro.tech.build.execution.ci.EventTrigger
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 
 internal data class GitLabContext(
     override val metadata: RepositoryMetadata,
@@ -16,7 +16,7 @@ internal data class GitLabContext(
     override val fallback: ExecutionContext.Local,
 ) : ExecutionContext.Ci {
 
-    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): TagSelection =
+    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags =
         throw ProviderUnavailableException("GitLab provider tag resolution is not supported yet")
 
     companion object : ExecutionContextResolver {

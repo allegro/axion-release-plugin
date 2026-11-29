@@ -13,7 +13,7 @@ import pl.allegro.tech.build.execution.ci.ExecutionContextResolver
 import pl.allegro.tech.build.execution.ci.EventTrigger
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 import pl.allegro.tech.build.versioning.highestVersionTag
 import pl.allegro.tech.build.versioning.versionTag
 
@@ -26,13 +26,13 @@ internal data class GitHubContext(
     val credential: HeaderCredential?,
 ) : ExecutionContext.Ci {
 
-    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): TagSelection {
+    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags {
         val eventTag = event.currentTag
         if (eventTag != null) {
             requireNotNull(versionTag(eventTag, prefix)) {
                 "GitHub event tag '$eventTag' must match prefix '$prefix' and contain a SemVer version"
             }
-            return TagSelection(eventTag, eventTag)
+            return Tags(eventTag, eventTag)
         }
         if (tagLookup != TagLookup.HIGHEST_GLOBAL) {
             throw ProviderUnavailableException("GitHub $tagLookup lookup is not supported yet")
@@ -41,7 +41,7 @@ internal data class GitHubContext(
         val tags = GitHubApiClient(apiAccess()).use { it.tags() }
         val exact = highestVersionTag(tags.filter { it.commit == metadata.revision }.map { it.name }, prefix)
         val base = exact ?: highestVersionTag(tags.map { it.name }, prefix)
-        return TagSelection(exact?.name, base?.name)
+        return Tags(exact?.name, base?.name)
     }
 
     fun apiAccess(): ApiAccess {

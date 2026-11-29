@@ -3,7 +3,7 @@ package pl.allegro.tech.build.execution.local
 import java.io.File
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.repository.RepositoryMetadata
-import pl.allegro.tech.build.repository.TagSelection
+import pl.allegro.tech.build.repository.Tags
 import pl.allegro.tech.build.versioning.VersionTag
 import pl.allegro.tech.build.versioning.highestVersionTag
 import pl.allegro.tech.build.versioning.versionTags
@@ -31,14 +31,14 @@ internal class LocalGitEnvironment(
             .removePrefix("origin/").takeIf(String::isNotBlank),
     )
 
-    override fun resolveTags(prefix: String, tagLookup: TagLookup): TagSelection {
+    override fun resolveTags(prefix: String, tagLookup: TagLookup): Tags {
         val exact = highestVersionTag(runGit("tag", "--points-at", "HEAD").lines(), prefix)
         val base = exact ?: when (tagLookup) {
             TagLookup.NEAREST_REACHABLE -> nearestVersionTag(prefix)
             TagLookup.HIGHEST_REACHABLE -> highestReachableVersionTag(prefix)
             TagLookup.HIGHEST_GLOBAL -> highestVersionTag(prefix)
         }
-        return TagSelection(exact?.name, base?.name)
+        return Tags(exact?.name, base?.name)
     }
 
     private fun highestVersionTag(prefix: String): VersionTag? {

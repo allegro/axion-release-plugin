@@ -10,7 +10,7 @@ internal class FallbackTagReader(
 ) : TagReader {
     private val local: TagReader by lazy(fallback)
 
-    override fun resolveTags(prefix: String, tagLookup: TagLookup): TagSelection = try {
+    override fun resolveTags(prefix: String, tagLookup: TagLookup): Tags = try {
         preferred.resolveTags(prefix, tagLookup)
     } catch (failure: ProviderUnavailableException) {
         reportFallback(failure)
