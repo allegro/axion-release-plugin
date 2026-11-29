@@ -11,11 +11,11 @@ import pl.allegro.tech.build.execution.ProviderUnavailableException
 import pl.allegro.tech.build.extension.Backend
 import pl.allegro.tech.build.extension.TagLookup
 
-class FallbackTagReaderTest {
+class DelegatingTagReaderTest {
     @Test
     fun `successful empty lookup stays authoritative and does not create local reader`() {
         val empty = Tags(null, null)
-        val reader = FallbackTagReader(
+        val reader = DelegatingTagReader(
             preferred = TagReader { _, _ -> empty },
             fallback = { error("An empty API response must not trigger fallback") },
             reportFallback = { error("No fallback should be reported") },
@@ -28,7 +28,7 @@ class FallbackTagReaderTest {
         val localTags = Tags(null, "v1.2.3")
         for (reason in listOf("Reachable history is unavailable", "Offline mode prevents CI tag API lookup")) {
             val reported = mutableListOf<String?>()
-            val reader = FallbackTagReader(
+            val reader = DelegatingTagReader(
                 preferred = TagReader { _, _ -> throw ProviderUnavailableException(reason) },
                 fallback = { TagReader { prefix, lookup ->
                     assertEquals("v", prefix)
@@ -44,7 +44,7 @@ class FallbackTagReaderTest {
 
     @Test
     fun `validation errors do not trigger fallback`() {
-        val reader = FallbackTagReader(
+        val reader = DelegatingTagReader(
             preferred = TagReader { prefix, _ ->
                 require(prefix == "v") { "Invalid event tag prefix" }
                 Tags("v1.2.3", "v1.2.3")
@@ -61,7 +61,7 @@ class FallbackTagReaderTest {
         val localFailures = listOf(IllegalStateException("No local repository"), IllegalStateException("Missing local history"))
         for ((index, localFailure) in localFailures.withIndex()) {
             val reported = mutableListOf<ProviderUnavailableException>()
-            val reader = FallbackTagReader(
+            val reader = DelegatingTagReader(
                 preferred = TagReader { _, _ -> throw providerFailure },
                 fallback = {
                     if (index == 0) throw localFailure

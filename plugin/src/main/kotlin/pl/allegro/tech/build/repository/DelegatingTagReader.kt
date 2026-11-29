@@ -3,7 +3,7 @@ package pl.allegro.tech.build.repository
 import pl.allegro.tech.build.execution.ProviderUnavailableException
 import pl.allegro.tech.build.extension.TagLookup
 
-internal class FallbackTagReader(
+internal class DelegatingTagReader(
     private val preferred: TagReader,
     fallback: () -> TagReader,
     private val reportFallback: (ProviderUnavailableException) -> Unit = LocalFallback::report,

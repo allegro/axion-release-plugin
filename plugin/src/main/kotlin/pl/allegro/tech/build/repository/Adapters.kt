@@ -23,7 +23,7 @@ internal object Adapters {
         when (context) {
             is ExecutionContext.Ci -> {
                 if (backend == Backend.AUTO) {
-                    FallbackTagReader(
+                    DelegatingTagReader(
                         preferred = { prefix, tagLookup -> context.selectTags(prefix, tagLookup, offline) },
                         fallback = { localRepository(context.fallback.executablePath, directory) },
                     )
