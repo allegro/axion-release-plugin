@@ -39,7 +39,7 @@ class EnvironmentVariablesTest {
             }.message,
         )
         assertEquals(
-            "GitLab provider tag resolution is not supported yet",
+            "GitLab branch builds require CI_PROJECT_ID",
             assertFailsWith<ProviderUnavailableException> {
                 gitlab.selectTags("v", TagLookup.HIGHEST_GLOBAL, offline = false)
             }.message,
@@ -93,6 +93,32 @@ class EnvironmentVariablesTest {
         )))
         assertEquals("GitHub event payload could not be read", unreadable.fallbackFailure?.message)
         assertIs<IOException>(unreadable.fallbackFailure?.cause)
+    }
+
+    @Test
+    fun `GitHub published release without a tag name falls back locally`() {
+        listOf("""{"action":"published"}""", """{"action":"published","release":{"tag_name":""}}""").forEach { content ->
+            val local = assertIs<ExecutionContext.Local>(read(mapOf(
+                "GITHUB_ACTIONS" to "true", "GITHUB_EVENT_NAME" to "release", "GITHUB_EVENT_PATH" to payload(content),
+            )))
+            assertEquals(
+                "GitHub published release payload is missing release.tag_name",
+                local.fallbackFailure?.message,
+            )
+        }
+    }
+
+    @Test
+    fun `malformed GitHub API URL is a provider failure`() {
+        val github = assertIs<GitHubContext>(read(mapOf(
+            "GITHUB_ACTIONS" to "true", "GITHUB_EVENT_NAME" to "push", "GITHUB_REF_TYPE" to "branch",
+            "GITHUB_REF_NAME" to "main", "GITHUB_SHA" to "revision", "GITHUB_EVENT_PATH" to payload(),
+            "GITHUB_REPOSITORY" to "example/library", "GITHUB_API_URL" to "http://bad host", "GH_TOKEN" to "token",
+        )))
+        val failure = assertFailsWith<ProviderUnavailableException> {
+            github.selectTags("v", TagLookup.HIGHEST_GLOBAL, offline = false)
+        }
+        assertIs<IllegalArgumentException>(failure.cause)
     }
 
     private fun read(values: Map<String, String>): ExecutionContext = ExecutionContexts.resolve(values)

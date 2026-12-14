@@ -3,6 +3,8 @@ package pl.allegro.tech.build.execution.local
 import java.io.File
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.lib.Ref
 import org.eclipse.jgit.revwalk.RevCommit
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
@@ -32,28 +34,34 @@ internal class JGitEnvironment(
     }
 
     override fun resolveTags(prefix: String, tagLookup: TagLookup): Tags = withGit { git ->
-        val head = git.repository.resolve("HEAD")?.name ?: error("HEAD commit not found")
-        val names = git.tagList().call().filter { ref ->
+        val head = git.repository.resolve("HEAD") ?: error("HEAD commit not found")
+        val tagRefs = git.tagList().call()
+        val names = tagRefs.filter { ref ->
             val peeled = git.repository.refDatabase.peel(ref)
-            (peeled.peeledObjectId ?: peeled.objectId).name == head
+            (peeled.peeledObjectId ?: peeled.objectId) == head
         }.map { it.name.removePrefix(Constants.R_TAGS) }
         val exact = highestVersionTag(names, prefix)
         val base = exact ?: when (tagLookup) {
-            TagLookup.NEAREST_REACHABLE -> nearestVersionTag(git, prefix)
-            TagLookup.HIGHEST_REACHABLE -> highestReachableVersionTag(git, prefix)
-            TagLookup.HIGHEST_GLOBAL -> highestVersionTag(git, prefix)
+            TagLookup.NEAREST_REACHABLE -> nearestVersionTag(git, tagRefs, prefix)
+            TagLookup.HIGHEST_REACHABLE -> highestReachableVersionTag(git, head, tagRefs, prefix)
+            TagLookup.HIGHEST_GLOBAL -> highestVersionTag(tagRefs, prefix)
         }
         Tags(exact?.name, base?.name)
     }
 
-    private fun highestVersionTag(git: Git, prefix: String): VersionTag? {
-        val tags = git.tagList().call().map { it.name.removePrefix(Constants.R_TAGS) }
+    private fun highestVersionTag(tagRefs: List<Ref>, prefix: String): VersionTag? {
+        val tags = tagRefs.map { it.name.removePrefix(Constants.R_TAGS) }
         return highestVersionTag(tags, prefix)
     }
 
-    private fun highestReachableVersionTag(git: Git, prefix: String): VersionTag? = RevWalk(git.repository).use { walk ->
-        val head = walk.parseCommit(git.repository.resolve("HEAD"))
-        val names = git.tagList().call().filter { ref ->
+    private fun highestReachableVersionTag(
+        git: Git,
+        headId: ObjectId,
+        tagRefs: List<Ref>,
+        prefix: String,
+    ): VersionTag? = RevWalk(git.repository).use { walk ->
+        val head = walk.parseCommit(headId)
+        val names = tagRefs.filter { ref ->
             val peeled = git.repository.refDatabase.peel(ref)
             val target = walk.parseAny(peeled.peeledObjectId ?: peeled.objectId)
             target is RevCommit && walk.isMergedInto(target, head)
@@ -61,8 +69,8 @@ internal class JGitEnvironment(
         highestVersionTag(names, prefix)
     }
 
-    private fun nearestVersionTag(git: Git, prefix: String): VersionTag? {
-        val tags = git.tagList().call().map { it.name.removePrefix(Constants.R_TAGS) }
+    private fun nearestVersionTag(git: Git, tagRefs: List<Ref>, prefix: String): VersionTag? {
+        val tags = tagRefs.map { it.name.removePrefix(Constants.R_TAGS) }
         val matchingTags = versionTags(tags, prefix)
         if (matchingTags.isEmpty()) return null
 

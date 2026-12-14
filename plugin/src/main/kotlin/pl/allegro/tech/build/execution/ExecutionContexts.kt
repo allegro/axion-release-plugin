@@ -1,11 +1,12 @@
 package pl.allegro.tech.build.execution
 
 import pl.allegro.tech.build.execution.ci.ExecutionContextResolver
+import pl.allegro.tech.build.execution.ci.gitea.GiteaContext
 import pl.allegro.tech.build.execution.ci.github.GitHubContext
 import pl.allegro.tech.build.execution.ci.gitlab.GitLabContext
 
 internal object ExecutionContexts {
-    private val providers: List<ExecutionContextResolver> = listOf(GitHubContext, GitLabContext)
+    private val providers: List<ExecutionContextResolver> = listOf(GiteaContext, GitHubContext, GitLabContext) // Gitea Actions also sets GITHUB_ACTIONS, so it must be checked first
 
     val variables: Set<String> = setOf("PATH") + providers.flatMap { it.variables.values.flatten() }
 

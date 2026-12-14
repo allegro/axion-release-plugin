@@ -55,25 +55,8 @@ class TaglinePlugin : Plugin<Settings> {
     }
 
     private fun branchConfig(extension: TaglineExtension, metadata: RepositoryMetadata): BranchConfig {
-        val isDefault = isDefaultBranch(extension, metadata)
-        val config = extension.versioning.branches.forBranch(metadata.branch, isDefault)
-
-        require(!config.snapshot.enabled || config.snapshot.suffix.isNotBlank()) {
-            "An enabled snapshot requires a nonempty snapshot.suffix"
-        }
-        return config
-    }
-
-    private fun isDefaultBranch(extension: TaglineExtension, metadata: RepositoryMetadata): Boolean {
-        val defaultBranch = extension.versioning.defaultBranch.orNull ?: metadata.defaultBranch
-
-        if (metadata.branch == null) {
-            return false
-        }
-        if (metadata.branch == defaultBranch) {
-            return true
-        }
-        return defaultBranch == null && metadata.branch in listOf("main", "master")
+        val isDefault = metadata.isDefaultBranch(extension.versioning.defaultBranch.orNull)
+        return extension.versioning.branches.forBranch(metadata.branch, isDefault)
     }
 
     private fun Settings.configureProjectVersion(version: VersionInfo) {

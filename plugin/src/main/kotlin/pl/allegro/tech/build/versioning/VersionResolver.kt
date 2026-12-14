@@ -37,7 +37,7 @@ internal class VersionResolver(
         val decorated = branchConfig.versionCreator.create(candidate.toString(), position)
         require(decorated.isNotBlank()) { "tagline versionCreator must return a nonempty version" }
         val version = decorated + if (branchConfig.snapshot.enabled) branchConfig.snapshot.suffix else ""
-        val current = if (branchConfig.sanitize) version.replace(Regex("[^A-Za-z0-9._-]"), "-") else version
+        val current = if (branchConfig.sanitize) version.replace(SANITIZE_PATTERN, "-") else version
         return VersionInfo(
             currentVersion = current,
             nextVersion = candidate,
@@ -58,5 +58,9 @@ internal class VersionResolver(
         Increment.PATCH -> version.nextPatchVersion()
         Increment.MINOR -> version.nextMinorVersion()
         Increment.MAJOR -> version.nextMajorVersion()
+    }
+
+    private companion object {
+        val SANITIZE_PATTERN = Regex("[^A-Za-z0-9._-]")
     }
 }

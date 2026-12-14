@@ -10,12 +10,12 @@ import pl.allegro.tech.build.execution.ExecutionContext
 import pl.allegro.tech.build.execution.HeaderCredential
 import pl.allegro.tech.build.execution.ProviderUnavailableException
 import pl.allegro.tech.build.execution.ci.ExecutionContextResolver
+import pl.allegro.tech.build.execution.ci.TagApiSpec
+import pl.allegro.tech.build.execution.ci.selectCiTags
 import pl.allegro.tech.build.execution.ci.EventTrigger
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.repository.RepositoryMetadata
 import pl.allegro.tech.build.repository.Tags
-import pl.allegro.tech.build.versioning.highestVersionTag
-import pl.allegro.tech.build.versioning.versionTag
 
 internal data class GitHubContext(
     override val metadata: RepositoryMetadata,
@@ -26,33 +26,25 @@ internal data class GitHubContext(
     val credential: HeaderCredential?,
 ) : ExecutionContext.Ci {
 
-    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags {
-        val eventTag = event.currentTag
-        if (eventTag != null) {
-            requireNotNull(versionTag(eventTag, prefix)) {
-                "GitHub event tag '$eventTag' must match prefix '$prefix' and contain a SemVer version"
-            }
-            return Tags(eventTag, eventTag)
-        }
-        if (tagLookup != TagLookup.HIGHEST_GLOBAL) {
-            throw ProviderUnavailableException("GitHub $tagLookup lookup is not supported yet")
-        }
-        if (offline) throw ProviderUnavailableException("Offline mode prevents CI tag API lookup")
-        val tags = GitHubApiClient(apiAccess()).use { it.tags() }
-        val exact = highestVersionTag(tags.filter { it.commit == metadata.revision }.map { it.name }, prefix)
-        val base = exact ?: highestVersionTag(tags.map { it.name }, prefix)
-        return Tags(exact?.name, base?.name)
-    }
+    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags =
+        selectCiTags(SPEC, "event tag", prefix, tagLookup, offline, ::apiAccess)
 
     fun apiAccess(): ApiAccess {
         val repository = repository
             ?: throw ProviderUnavailableException("GitHub branch builds require GITHUB_REPOSITORY")
         val credential = credential
             ?: throw ProviderUnavailableException("GitHub API lookup requires GH_TOKEN or GITHUB_TOKEN with contents: read")
-        return ApiAccess(URI.create("${apiUrl.trimEnd('/')}/repos/$repository/tags"), credential)
+        val endpoint = try {
+            URI.create("${apiUrl.trimEnd('/')}/repos/$repository/tags")
+        } catch (failure: IllegalArgumentException) {
+            throw ProviderUnavailableException("GitHub API URL is not valid", failure)
+        }
+        return ApiAccess(endpoint, credential)
     }
 
     companion object : ExecutionContextResolver {
+        private val SPEC = TagApiSpec("GitHub", "application/vnd.github+json", "per_page", 100, "sha")
+
         override val variables: Map<EnvironmentField, List<String>> = mapOf(
             EnvironmentField.CI_HINT to listOf("GITHUB_ACTIONS"),
             EnvironmentField.EVENT_NAME to listOf("GITHUB_EVENT_NAME"),

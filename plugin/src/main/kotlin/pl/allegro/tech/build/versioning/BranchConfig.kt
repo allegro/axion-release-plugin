@@ -12,4 +12,10 @@ internal data class BranchConfig(
     val snapshot: SnapshotConfig,
     val versionCreator: VersionCreator,
     val release: Boolean,
-)
+) {
+    init {
+        require(!snapshot.enabled || snapshot.suffix.isNotBlank()) {
+            "An enabled snapshot requires a nonempty snapshot.suffix"
+        }
+    }
+}

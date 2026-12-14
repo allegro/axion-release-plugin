@@ -21,6 +21,7 @@ abstract class TaglineExtension @Inject constructor(objects: ObjectFactory) {
     val git: GitSpec = objects.newInstance<GitSpec>()
     val gitlab: GitlabSpec = objects.newInstance<GitlabSpec>()
     val github: GithubSpec = objects.newInstance<GithubSpec>()
+    val gitea: GiteaSpec = objects.newInstance<GiteaSpec>()
 
     init {
         backend.convention(Backend.AUTO)
@@ -50,4 +51,6 @@ abstract class TaglineExtension @Inject constructor(objects: ObjectFactory) {
     fun gitlab(action: Action<in GitlabSpec>) = action.execute(gitlab)
 
     fun github(action: Action<in GithubSpec>) = action.execute(github)
+
+    fun gitea(action: Action<in GiteaSpec>) = action.execute(gitea)
 }

@@ -4,6 +4,8 @@ import com.github.zafarkhaja.semver.Version
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import pl.allegro.tech.build.extension.Increment
 import pl.allegro.tech.build.extension.TagLookup
 import pl.allegro.tech.build.extension.VersionCreator
@@ -83,5 +85,26 @@ class VersionResolverTest {
         assertFailsWith<IllegalArgumentException> {
             withOverride("invalid").resolve(Tags("v1.2.3", "v1.2.3"))
         }
+    }
+
+    @Test
+    fun `default branch detection prefers configuration then detected branch then main or master fallback`() {
+        fun metadata(branch: String?, defaultBranch: String?) = RepositoryMetadata("revision", branch, defaultBranch)
+
+        assertTrue(metadata("develop", "main").isDefaultBranch("develop"))
+        assertFalse(metadata("main", "main").isDefaultBranch("develop"))
+        assertTrue(metadata("trunk", "trunk").isDefaultBranch(null))
+        assertFalse(metadata("main", "trunk").isDefaultBranch(null))
+        assertTrue(metadata("main", null).isDefaultBranch(null))
+        assertTrue(metadata("master", null).isDefaultBranch(null))
+        assertFalse(metadata("feature/foo", null).isDefaultBranch(null))
+        assertFalse(metadata(null, "main").isDefaultBranch("main"))
+        assertFalse(metadata(null, null).isDefaultBranch(null))
+    }
+
+    @Test
+    fun `enabled snapshot requires nonblank suffix`() {
+        assertFailsWith<IllegalArgumentException> { config.copy(snapshot = SnapshotConfig(enabled = true, suffix = " ")) }
+        config.copy(snapshot = SnapshotConfig(enabled = false, suffix = ""))
     }
 }

@@ -1,4 +1,4 @@
-package pl.allegro.tech.build.execution.ci.github
+package pl.allegro.tech.build.execution.ci
 
 import java.io.IOException
 import java.net.URI
@@ -11,61 +11,67 @@ import pl.allegro.tech.build.execution.ProviderUnavailableException
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
 
-internal class GitHubApiClient(
+internal class PaginatedTagClient(
     private val access: ApiAccess,
+    private val spec: TagApiSpec,
 ) : AutoCloseable {
     private val endpoint = access.tagsEndpoint
     private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(2))
+        .connectTimeout(TIMEOUT)
         .build()
-    private val mapper = JsonMapper()
 
     override fun close() = client.close()
 
-    fun tags(): List<GitHubTag> = try {
+    fun tags(): List<RemoteTag> = try {
         readTags()
     } catch (failure: JacksonException) {
-        throw ProviderUnavailableException("GitHub tag response could not be parsed", failure)
+        throw ProviderUnavailableException("${spec.providerName} tag response could not be parsed", failure)
     } catch (failure: IOException) {
-        throw ProviderUnavailableException("GitHub tag request could not be completed", failure)
+        throw ProviderUnavailableException("${spec.providerName} tag request could not be completed", failure)
+    } catch (failure: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw ProviderUnavailableException("${spec.providerName} tag request could not be completed", failure)
+    } catch (failure: IllegalArgumentException) {
+        throw ProviderUnavailableException("${spec.providerName} tags pagination returned an invalid link", failure)
     }
 
-    private fun readTags(): List<GitHubTag> {
+    private fun readTags(): List<RemoteTag> {
         val visited = mutableSetOf<URI>()
         fun page(uri: URI): HttpResponse<String> {
-            if (!visited.add(uri)) throw ProviderUnavailableException("GitHub tags API returned a pagination cycle")
+            if (!visited.add(uri)) throw ProviderUnavailableException("${spec.providerName} tags API returned a pagination cycle")
             return fetchPage(uri)
         }
-        val pages = generateSequence(page(URI.create("$endpoint?per_page=100&page=1"))) { response ->
-            nextPage(response)?.let(::page)
-        }
+        val first = URI.create("$endpoint?${spec.pageSizeParam}=${spec.pageSize}&page=1")
+        val pages = generateSequence(page(first)) { response -> nextPage(response)?.let(::page) }
         return pages.flatMap { response ->
             val tags = mapper.readTree(response.body())
-            if (!tags.isArray) throw ProviderUnavailableException("GitHub tag response is not an array")
+            if (!tags.isArray) throw ProviderUnavailableException("${spec.providerName} tag response is not an array")
             tags.asSequence().map { tag ->
                 val name = tag.path("name").asString()
-                val commit = tag.path("commit").path("sha").asString()
+                val commit = tag.path("commit").path(spec.commitField).asString()
                 if (name.isNullOrBlank() || commit.isNullOrBlank()) {
-                    throw ProviderUnavailableException("GitHub tag response is missing name or commit.sha")
+                    throw ProviderUnavailableException(
+                        "${spec.providerName} tag response is missing name or commit.${spec.commitField}",
+                    )
                 }
-                GitHubTag(name, commit)
+                RemoteTag(name, commit)
             }
         }.toList()
     }
 
     private fun fetchPage(uri: URI): HttpResponse<String> {
         if (uri.scheme != endpoint.scheme || uri.authority != endpoint.authority || uri.path != endpoint.path) {
-            throw ProviderUnavailableException("GitHub tags pagination must stay on the repository tags endpoint")
+            throw ProviderUnavailableException("${spec.providerName} tags pagination must stay on the repository tags endpoint")
         }
         val request = HttpRequest.newBuilder(uri)
-            .timeout(Duration.ofSeconds(2))
-            .header("Accept", "application/vnd.github+json")
+            .timeout(TIMEOUT)
+            .header("Accept", spec.acceptHeader)
             .header(access.credential.name, access.credential.value)
             .GET()
             .build()
         val response = client.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() !in 200..299) {
-            throw ProviderUnavailableException("GitHub tag request failed with HTTP ${response.statusCode()}")
+            throw ProviderUnavailableException("${spec.providerName} tag request failed with HTTP ${response.statusCode()}")
         }
         return response
     }
@@ -78,4 +84,9 @@ internal class GitHubApiClient(
             ?.substringBefore('>', "")
             ?.takeIf(String::isNotBlank)
             ?.let(response.request().uri()::resolve)
+
+    private companion object {
+        val TIMEOUT: Duration = Duration.ofSeconds(2)
+        val mapper = JsonMapper()
+    }
 }

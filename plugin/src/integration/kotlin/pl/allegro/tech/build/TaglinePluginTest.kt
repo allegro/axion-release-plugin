@@ -1,11 +1,8 @@
 package pl.allegro.tech.build
 
-import com.sun.net.httpserver.HttpServer
 import java.io.File
-import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.Properties
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,41 +62,34 @@ class TaglinePluginTest {
     @Test
     fun `paginated GitHub branch and manual builds share versions across projects publications and cached builds`() {
         val project = example("multi-module")
-        val requests = CopyOnWriteArrayList<String>()
         val publishedTag = AtomicReference<String?>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/repos/example/library/tags") { exchange ->
-            requests.add(exchange.requestURI.toString())
-            val secondPage = exchange.requestURI.rawQuery.contains("page=2")
-            val body = if (secondPage) {
+        val server = FakeProviderServer { request ->
+            val secondPage = request.url.queryParameter("page") == "2"
+            if (secondPage) {
                 val added = publishedTag.get()?.let { ",{\"name\":\"$it\",\"commit\":{\"sha\":\"${"b".repeat(40)}\"}}" } ?: ""
-                """[{"name":"v1.2.3","commit":{"sha":"$revision"}},{"name":"v9.0.0","commit":{"sha":"older"}}$added]"""
+                FakeProviderServer.json("""[{"name":"v1.2.3","commit":{"sha":"$revision"}},{"name":"v9.0.0","commit":{"sha":"older"}}$added]""")
             } else {
-                exchange.responseHeaders.add("Link", "</repos/example/library/tags?per_page=100&page=2>; rel=\"next\"")
-                """[{"name":"v1.9.0","commit":{"sha":"older"}},{"name":"unrelated","commit":{"sha":"$revision"}}]"""
+                FakeProviderServer.json(
+                    """[{"name":"v1.9.0","commit":{"sha":"older"}},{"name":"unrelated","commit":{"sha":"$revision"}}]""",
+                    "Link" to "</repos/example/library/tags?per_page=100&page=2>; rel=\"next\"",
+                )
             }
-            assertEquals("Bearer test-token", exchange.requestHeaders.getFirst("Authorization"))
-            exchange.responseHeaders.add("Content-Type", "application/json")
-            val bytes = body.toByteArray()
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
         }
-        server.start()
         try {
             val environment = github(project, "push", "feature/foo") + mapOf(
                 "GITHUB_TOKEN" to "test-token",
-                "GITHUB_API_URL" to "http://127.0.0.1:${server.address.port}",
+                "GITHUB_API_URL" to server.url,
             )
             val tasks = arrayOf("currentVersion", "versionDetails", ":library:versionDetails", ":library:generatePomFileForLibraryPublication")
             runner(project, environment, *tasks).build()
-            assertEquals(2, requests.size, "One paginated lookup should serve all projects")
+            assertEquals(2, server.requests.size, "One paginated lookup should serve all projects")
             assertEquals("1.2.3", details(project).getProperty("currentVersion"), "An exact tag takes precedence over a higher unrelated tag")
             assertEquals("1.2.3", details(File(project, "library")).getProperty("projectVersion"))
             assertPublication(File(project, "library"), "1.2.3")
 
             val cached = runner(project, environment, *tasks).build()
             assertTrue(cached.output.contains("Reusing configuration cache"), cached.output)
-            assertEquals(4, requests.size, "Cache validation rechecks external tags once per build")
+            assertEquals(4, server.requests.size, "Cache validation rechecks external tags once per build")
 
             val branch = environment + ("GITHUB_SHA" to "b".repeat(40))
             runner(project, branch, *tasks).build()
@@ -113,17 +103,19 @@ class TaglinePluginTest {
             assertEquals("9.0.1", details(project).getProperty("currentVersion"))
             assertEquals("false", details(project).getProperty("snapshot"))
             assertPublication(File(project, "library"), "9.0.1")
-            assertEquals(8, requests.size)
+            assertEquals(8, server.requests.size)
 
             publishedTag.set("v9.0.1")
             val newlyTagged = runner(project, manual, *tasks).build()
             assertFalse(newlyTagged.output.contains("Reusing configuration cache"), newlyTagged.output)
             assertEquals("9.0.1", details(project).getProperty("currentVersion"))
             assertPublication(File(project, "library"), "9.0.1")
-            assertEquals(12, requests.size, "Changed API input is read during cache validation and again during reconfiguration")
+            assertEquals(12, server.requests.size, "Changed API input is read during cache validation and again during reconfiguration")
             assertFalse(File(project, ".git").exists())
+            assertTrue(server.requests.all { it.headers["Authorization"] == "Bearer test-token" }, "Every API call must carry the token")
+            assertTrue(server.requests.all { it.url.encodedPath == "/repos/example/library/tags" }, server.paths.toString())
         } finally {
-            server.stop(0)
+            server.close()
             project.deleteRecursively()
         }
     }
@@ -170,14 +162,7 @@ class TaglinePluginTest {
         val settings = File(project, "settings.gradle.kts")
         val original = settings.readText()
         val emptyPath = File(project, "empty-path").apply { mkdirs() }
-        val requests = CopyOnWriteArrayList<String>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/repos/example/library/tags") { exchange ->
-            requests.add(exchange.requestURI.toString())
-            exchange.sendResponseHeaders(503, -1)
-            exchange.close()
-        }
-        server.start()
+        val server = FakeProviderServer { FakeProviderServer.status(503) }
         try {
             val head = Git.init().setDirectory(project).setInitialBranch("main").call().use { git ->
                 commit(git)
@@ -208,16 +193,16 @@ class TaglinePluginTest {
                 }
                 settings.writeText(original)
                 val apiEnvironment = environment + mapOf(
-                    "GITHUB_TOKEN" to "test-token", "GITHUB_API_URL" to "http://127.0.0.1:${server.address.port}",
+                    "GITHUB_TOKEN" to "test-token", "GITHUB_API_URL" to server.url,
                 )
                 assertVersion(apiEnvironment)
-                val beforeOffline = requests.size
+                val beforeOffline = server.requests.size
                 assertVersion(apiEnvironment, "--offline")
-                assertEquals(beforeOffline, requests.size, "Offline fallback must not query the provider API")
+                assertEquals(beforeOffline, server.requests.size, "Offline fallback must not query the provider API")
             }
-            assertEquals(2, requests.size, "Each local fallback backend should handle one failed provider lookup")
+            assertEquals(2, server.requests.size, "Each local fallback backend should handle one failed provider lookup")
         } finally {
-            server.stop(0)
+            server.close()
             project.deleteRecursively()
         }
     }
@@ -227,14 +212,7 @@ class TaglinePluginTest {
         val project = example("single-module")
         val settings = File(project, "settings.gradle.kts")
         val original = settings.readText()
-        val requests = CopyOnWriteArrayList<String>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            requests.add(exchange.requestURI.toString())
-            exchange.sendResponseHeaders(503, -1)
-            exchange.close()
-        }
-        server.start()
+        val server = FakeProviderServer { FakeProviderServer.status(503) }
         try {
             val head = Git.init().setDirectory(project).setInitialBranch("main").call().use { git ->
                 commit(git)
@@ -244,7 +222,7 @@ class TaglinePluginTest {
                 git.checkout().setName(revision).call()
                 revision
             }
-            val apiUrl = "http://127.0.0.1:${server.address.port}"
+            val apiUrl = server.url
             val environments = listOf(
                 github(project, "push", "feature-ci") + mapOf(
                     "GITHUB_SHA" to head, "GITHUB_TOKEN" to "test-token", "GITHUB_API_URL" to apiUrl,
@@ -268,9 +246,9 @@ class TaglinePluginTest {
                     assertTrue(cached.output.contains("Reusing configuration cache"), cached.output)
                 }
             }
-            assertTrue(requests.isEmpty(), "Explicit local backends must not query CI APIs: $requests")
+            assertTrue(server.requests.isEmpty(), "Explicit local backends must not query CI APIs: ${server.paths}")
         } finally {
-            server.stop(0)
+            server.close()
             project.deleteRecursively()
         }
     }
@@ -330,6 +308,138 @@ class TaglinePluginTest {
         }
     }
 
+    @Test
+    fun `clones from a git remote resolve tags for both local backends and make no provider calls`() {
+        GitServer().use { remote ->
+            val url = remote.repository("library") { git ->
+                GitServer.commit(git)
+                git.tag().setName("v1.2.3").setAnnotated(false).setSigned(false).call()
+                GitServer.commit(git)
+            }
+            FakeProviderServer { FakeProviderServer.status(500) }.use { api ->
+                for (backend in listOf("GIT", "JGIT")) {
+                    val example = example("single-module")
+                    val project = File(example.parentFile, "${example.name}-clone")
+                    try {
+                        remote.clone(url, project).close()
+                        example.copyRecursively(project)
+                        File(project, "settings.gradle.kts").appendText("\ntagline { backend = pl.allegro.tech.build.extension.Backend.$backend }\n")
+                        val result = runner(project, mapOf("GITHUB_API_URL" to api.url), "currentVersion", "versionDetails").build()
+                        assertEquals("1.2.4", details(project).getProperty("currentVersion"), "$backend: ${result.output}")
+                    } finally {
+                        project.deleteRecursively()
+                        example.deleteRecursively()
+                    }
+                }
+                assertTrue(api.requests.isEmpty(), api.paths.toString())
+            }
+        }
+    }
+
+    @Test
+    fun `origin HEAD of a CLI clone sets the default branch and a shallow clone silently loses unreachable tags`() {
+        GitServer().use { remote ->
+            val url = remote.repository("library", defaultBranch = "trunk") { git ->
+                GitServer.commit(git)
+                git.tag().setName("v1.2.3").setAnnotated(false).setSigned(false).call()
+                GitServer.commit(git)
+                GitServer.commit(git)
+            }
+            for (backend in listOf("GIT", "JGIT")) {
+                for (shallow in listOf(false, true)) {
+                    val example = example("single-module")
+                    val project = File(example.parentFile, "${example.name}-clone")
+                    try {
+                        remote.cloneWithCli(url, project, depth = if (shallow) 1 else null)
+                        example.copyRecursively(project)
+                        File(project, "settings.gradle.kts").appendText("\ntagline { backend = pl.allegro.tech.build.extension.Backend.$backend }\n")
+                        runner(project, emptyMap(), "versionDetails").build()
+                        val details = details(project)
+                        // Shallow single-branch clones (e.g. fetch-depth: 1) do not contain the tag; there is no warning, only the initial version.
+                        assertEquals(if (shallow) "0.1.0" else "1.2.4", details.getProperty("currentVersion"), "$backend shallow=$shallow")
+                        assertEquals("false", details.getProperty("snapshot"), "trunk is the default branch via origin/HEAD: $backend shallow=$shallow")
+                    } finally {
+                        project.deleteRecursively()
+                        example.deleteRecursively()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `Gitea Actions is not mistaken for GitHub and reads paginated tags from the Gitea API with token authorization`() {
+        val project = example("single-module")
+        val server = FakeProviderServer { request ->
+            if (request.url.queryParameter("page") == "2") {
+                FakeProviderServer.json("""[{"name":"v2.0.0","commit":{"sha":"older"}}]""")
+            } else {
+                FakeProviderServer.json(
+                    """[{"name":"v1.0.0","commit":{"sha":"older"}}]""",
+                    "Link" to "</api/v1/repos/example/library/tags?limit=50&page=2>; rel=\"next\"",
+                )
+            }
+        }
+        try {
+            val environment = github(project, "push", "feature/foo") + mapOf(
+                "GITEA_ACTIONS" to "true", "GITEA_TOKEN" to "gitea-token", "GITHUB_API_URL" to "${server.url}/api/v1",
+            )
+            val result = runner(project, environment, "currentVersion", "versionDetails").build()
+            assertEquals("2.0.1-feature-foo-SNAPSHOT", details(project).getProperty("currentVersion"), result.output)
+            assertEquals(listOf("/api/v1/repos/example/library/tags"), server.requests.map { it.url.encodedPath }.distinct())
+            assertEquals(listOf("limit=50&page=1", "limit=50&page=2"), server.requests.map { it.url.query })
+            assertTrue(server.requests.all { it.headers["Authorization"] == "token gitea-token" }, "Gitea expects token authorization")
+            assertFalse(File(project, ".git").exists())
+        } finally {
+            server.close()
+            project.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `GitLab branch pipelines read paginated project tags with the job token and tag pipelines make no API calls`() {
+        val project = example("single-module")
+        val server = FakeProviderServer { request ->
+            if (request.url.queryParameter("page") == "2") {
+                FakeProviderServer.json("""[{"name":"v2.0.0","commit":{"id":"older"}},{"name":"unrelated","commit":{"id":"$revision"}}]""")
+            } else {
+                FakeProviderServer.json(
+                    """[{"name":"v1.0.0","commit":{"id":"older"}}]""",
+                    "Link" to "<${request.url.newBuilder().setQueryParameter("page", "2")}>; rel=\"next\"",
+                )
+            }
+        }
+        try {
+            val branch = mapOf(
+                "GITLAB_CI" to "true", "CI_PIPELINE_SOURCE" to "push", "CI_COMMIT_REF_NAME" to "feature/foo",
+                "CI_COMMIT_SHA" to revision, "CI_DEFAULT_BRANCH" to "main", "CI_PROJECT_ID" to "42",
+                "CI_JOB_TOKEN" to "job-token", "CI_API_V4_URL" to "${server.url}/api/v4",
+            )
+            val result = runner(project, branch, "currentVersion", "versionDetails").build()
+            assertEquals("2.0.1-feature-foo-SNAPSHOT", details(project).getProperty("currentVersion"), result.output)
+            assertEquals(listOf("/api/v4/projects/42/repository/tags"), server.requests.map { it.url.encodedPath }.distinct())
+            assertEquals(listOf("1", "2"), server.requests.map { it.url.queryParameter("page") })
+            assertTrue(server.requests.all { it.url.queryParameter("per_page") == "100" })
+            assertTrue(server.requests.all { it.headers["JOB-TOKEN"] == "job-token" }, "The job token must be sent as JOB-TOKEN")
+
+            val before = server.requests.size
+            val tag = branch + mapOf("CI_COMMIT_TAG" to "v3.1.0", "CI_COMMIT_REF_NAME" to "v3.1.0")
+            runner(project, tag, "currentVersion", "versionDetails").build()
+            assertEquals("3.1.0", details(project).getProperty("currentVersion"))
+            assertEquals(before, server.requests.size, "A tag pipeline already carries its version")
+
+            Git.init().setDirectory(project).setInitialBranch("main").call().use { commit(it) }
+            val merge = branch + ("CI_PIPELINE_SOURCE" to "merge_request_event")
+            val fallback = runner(project, merge, "versionDetails", "--info", "-Ptagline.initialVersion=0.3.0").build()
+            assertEquals(before, server.requests.size, "Unsupported pipeline sources must not query the API")
+            assertEquals("0.3.0-feature-foo-SNAPSHOT", details(project).getProperty("currentVersion"), fallback.output)
+            assertTrue(fallback.output.contains("GitLab pipeline source 'merge_request_event' is not supported yet"), fallback.output)
+        } finally {
+            server.close()
+            project.deleteRecursively()
+        }
+    }
+
     private fun example(name: String): File {
         val source = File("../examples/$name")
         val destination = Files.createTempDirectory("tagline-$name-").toFile()
@@ -361,7 +471,7 @@ class TaglinePluginTest {
     private fun runner(project: File, environment: Map<String, String>, vararg tasks: String): GradleRunner {
         val inherited = System.getenv().filterKeys { name ->
             name !in listOf("CI", "GH_TOKEN", "GLAB_TOKEN", "GITLAB_TOKEN") &&
-                listOf("GITHUB_", "GITLAB_", "CI_", "JENKINS_").none(name::startsWith)
+                listOf("GITHUB_", "GITLAB_", "GITEA_", "CI_", "JENKINS_").none(name::startsWith)
         }
         return GradleRunner.create().withPluginClasspath().withProjectDir(project)
             .withEnvironment(inherited + environment)

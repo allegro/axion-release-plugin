@@ -17,7 +17,7 @@ internal class GitHubEvents(name: String?, refType: String?, refName: String?, p
             if (root?.path("action")?.asString() != "published") {
                 throw ProviderUnavailableException("Only published GitHub release events are supported for version resolution")
             }
-            EventTrigger.ReleasePublished(root.path("release").path("tag_name").asString()
+            EventTrigger.ReleasePublished(root.path("release").path("tag_name").asString().takeIf(String::isNotBlank)
                 ?: throw ProviderUnavailableException("GitHub published release payload is missing release.tag_name"))
         }
         "push" -> if (refType == "tag") {

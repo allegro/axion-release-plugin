@@ -8,6 +8,7 @@ internal enum class EnvironmentField {
     DEFAULT_BRANCH,
     EVENT_NAME,
     EVENT_PAYLOAD,
+    JOB_TOKEN,
     REF_NAME,
     REF_TYPE,
     REPOSITORY_ID,
