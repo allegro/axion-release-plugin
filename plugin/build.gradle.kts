@@ -11,10 +11,10 @@ version = "0.1.0-SNAPSHOT"
 
 dependencies {
     api("com.github.zafarkhaja:java-semver:0.10.2")
-    implementation("org.eclipse.jgit:org.eclipse.jgit:7.8.0.202609011348-r")
-    implementation("tools.jackson.core:jackson-databind:3.2.2")
+    implementation("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
+    implementation("tools.jackson.core:jackson-databind:3.3.0")
     integrationImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
-    integrationImplementation("org.jetbrains.kotlin:kotlin-test:2.3.21")
+    integrationImplementation("org.jetbrains.kotlin:kotlin-test:2.5.0")
 }
 
 java {
@@ -24,7 +24,7 @@ java {
 testing {
     suites {
         named<JvmTestSuite>("test") {
-            useKotlinTest("2.3.21")
+            useKotlinTest("2.5.0")
 
             dependencies {
                 implementation(project())
