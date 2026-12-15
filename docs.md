@@ -1,25 +1,13 @@
+<p align="center">
+  <img src="docs/public/logo.svg" alt="Tagline logo" width="160">
+</p>
+
 # Tagline Gradle Plugin
 
 Tagline (`pl.allegro.tech.build.tagline`) is a Gradle settings plugin that
 resolves semantic versions from Git tags.
 
-It is designed for modern Gradle builds and CI pipelines:
-
-- **Settings-level resolution**: resolves the version once during settings
-  evaluation and assigns `project.version` to every project before its build
-  script runs.
-- **CI-native**: reads workflow metadata and paginated tag APIs on GitHub
-  Actions, GitLab CI, and Gitea Actions—working cleanly even with shallow
-  checkouts or no `.git` directory on tag/release events.
-- **Local fallback**: falls back automatically to the Git CLI, and then to JGit
-  when `git` is unavailable.
-- **Configuration-cache friendly**: wraps external repository and API reads in
-  Gradle `ValueSource` inputs so cached builds are reused when nothing changes
-  and invalidated when commits or tags change.
-
-> **Status**: Read-only version resolution is implemented today. Release
-> creation (`release` task, `releasing` / `git` execution, and release CLI flags)
-> is part of the target API and marked as *(Planned)* below.
+It sets `project.version` for every project and works with GitHub Actions, GitLab CI, and Gitea Actions. When CI lookup is unavailable, it reads tags from the local checkout.
 
 ---
 
@@ -36,7 +24,7 @@ Apply the plugin in `settings.gradle.kts`:
 
 ```kotlin
 plugins {
-    id("pl.allegro.tech.build.tagline") version "<version>"
+    id("pl.allegro.tech.build.tagline") version "2.0.0"
 }
 
 rootProject.name = "my-project"
@@ -55,6 +43,8 @@ Check the resolved version from the command line:
 ```sh
 ./gradlew -q currentVersion
 ```
+
+Migrating from Axion Release v1? See the [migration guide](docs/src/content/docs/migrating-from-v1.md).
 
 ---
 
@@ -171,7 +161,6 @@ tagline {
         }
     }
 
-    // Planned: release tag annotation configuration
     releasing {
         annotation {
             message { position, version, previousVersion ->
@@ -180,7 +169,6 @@ tagline {
         }
     }
 
-    // Planned: Git fallback adapter configuration for release operations
     git {
         email = "ci@example.com"
         username = "ci-bot"
@@ -193,7 +181,7 @@ tagline {
         requireAheadOfRemote = true
     }
 
-    // Provider-specific blocks (reserved for upcoming provider options)
+    // Provider-specific options
     github {}
     gitlab {}
     gitea {}
@@ -231,7 +219,7 @@ block only needs to set the properties it wants to change.
 | `versionCreator`   | `VersionCreator` | `VERSION_WITH_BRANCH`      | `VERSION`            | Formats the candidate version before appending the snapshot suffix.                                           |
 | `snapshot.enabled` | `Boolean`        | `true`                     | `false`              | Whether to append `snapshot.suffix` on untagged commits.                                                      |
 | `snapshot.suffix`  | `String`         | `"-SNAPSHOT"`              | *(inherited)*        | Suffix appended when `snapshot.enabled` is `true`. Must be non-blank when enabled.                            |
-| `release`          | `Boolean`        | `false`                    | `true`               | Whether the `release` task is allowed to create releases from this branch *(used by planned `release` task)*. |
+| `release`          | `Boolean`        | `false`                    | `true`               | Whether the `release` task can run on this branch.                                                             |
 
 #### Default Branch Detection
 
@@ -312,7 +300,7 @@ Custom version creators must return a non-blank string.
 > `branch`, and `defaultBranch` (so detached CI checkouts keep their branch
 > identity), while reading tags exclusively from the local checkout.
 
-### Releasing Configuration (`releasing`) *(Planned)*
+### Releasing Configuration (`releasing`)
 
 The `releasing` block configures how release tags are created when running the
 `release` task:
@@ -331,7 +319,7 @@ releasing {
 |--------------------------------|---------------------|----------------------------------------------------|------------------------------------------------------------------------------------------------------------|
 | `releasing.annotation.message` | `AnnotationMessage` | `{ _, version, _ -> "Released version $version" }` | Formats the annotated tag message using `(position: Position, version: String, previousVersion: String?)`. |
 
-### Git Fallback Adapter (`git`) *(Planned)*
+### Git Fallback Adapter (`git`)
 
 The `git` block configures authentication, signing, and safety checks when
 pushing release tags through Git:
@@ -360,10 +348,9 @@ git {
 | `git.key.password`         | `String`  | *(unset)* | Passphrase for the key file.                                                  |
 | `git.requireAheadOfRemote` | `Boolean` | `true`    | Prevents releasing if the local branch is behind or diverged from the remote. |
 
-### Provider Blocks (`github`, `gitlab`, `gitea`) *(Planned)*
+### Provider Blocks (`github`, `gitlab`, `gitea`)
 
-Top-level `github {}`, `gitlab {}`, and `gitea {}` blocks are present in the DSL
-and reserved for provider-specific release and API configuration.
+Top-level `github {}`, `gitlab {}`, and `gitea {}` blocks configure provider-specific API and release options.
 
 ---
 
@@ -442,12 +429,12 @@ tasks.register<WriteProperties>("versionDetails") {
 
 ### Tasks
 
-| Task              | Status      | Description                                                                                                                                      |
-|-------------------|-------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| `:currentVersion` | Implemented | Registered on the root project (group `versioning`). Prints `currentVersion` to stdout. Use `./gradlew -q currentVersion` for scriptable output. |
-| `:release`        | *(Planned)* | Creates and pushes the release tag for `nextVersion` on branches where `release = true`.                                                         |
+| Task              | Description                                                                                                                                      |
+|-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| `:currentVersion` | Registered on the root project (group `versioning`). Prints `currentVersion` to stdout. Use `./gradlew -q currentVersion` for scriptable output. |
+| `:release`        | Creates and pushes the release tag for `nextVersion` on branches where `release = true`.                                                         |
 
-#### Hooking Into `release` *(Planned)*
+#### Hooking Into `release`
 
 Instead of custom plugin-specific hook DSLs, Tagline integrates with Gradle's
 native task graph (`dependsOn` / `finalizedBy`):
@@ -471,14 +458,14 @@ tasks {
 
 ### Command-Line Properties & Environment Variables
 
-| Flag / Env Var                                                | Example                               | Status      | Description                                                                                     |
-|---------------------------------------------------------------|---------------------------------------|-------------|-------------------------------------------------------------------------------------------------|
-| `-Ptagline.initialVersion=<semver>`                           | `-Ptagline.initialVersion=0.0.1`      | Implemented | Overrides `initialVersion` from the DSL. Must be valid SemVer (validated even when tags exist). |
-| `-Ptagline.oldPrefix=<prefix>` / `TAGLINE_OLD_PREFIX`         | `-Ptagline.oldPrefix=v`               | *(Planned)* | Legacy tag prefix to read during prefix migrations.                                             |
-| `-Ptagline.forceVersion=<semver>`                             | `-Ptagline.forceVersion=1.0.0-beta.1` | *(Planned)* | Forces a specific release version (e.g. prereleases or manual major bumps).                     |
-| `-Ptagline.dryRun`                                            | `-Ptagline.dryRun`                    | *(Planned)* | Simulates a release without creating or pushing tags.                                           |
-| `-Ptagline.localOnly`                                         | `-Ptagline.localOnly`                 | *(Planned)* | Creates the release tag locally without pushing to the remote.                                  |
-| `-Ptagline.git.auth.username` / `-Ptagline.git.auth.password` | `-Ptagline.git.auth.username=bot`     | *(Planned)* | Overrides Git credentials for release operations from the command line.                         |
+| Flag / Env Var                                                | Example                               | Description                                                                                     |
+|---------------------------------------------------------------|---------------------------------------|-------------------------------------------------------------------------------------------------|
+| `-Ptagline.initialVersion=<semver>`                           | `-Ptagline.initialVersion=0.0.1`      | Overrides `initialVersion` from the DSL. Must be valid SemVer (validated even when tags exist). |
+| `-Ptagline.oldPrefix=<prefix>` / `TAGLINE_OLD_PREFIX`         | `-Ptagline.oldPrefix=v`               | Legacy tag prefix to read during prefix migrations.                                             |
+| `-Ptagline.forceVersion=<semver>`                             | `-Ptagline.forceVersion=1.0.0-beta.1` | Forces a specific release version (e.g. prereleases or manual major bumps).                     |
+| `-Ptagline.dryRun`                                            | `-Ptagline.dryRun`                    | Simulates a release without creating or pushing tags.                                           |
+| `-Ptagline.localOnly`                                         | `-Ptagline.localOnly`                 | Creates the release tag locally without pushing to the remote.                                  |
+| `-Ptagline.git.auth.username` / `-Ptagline.git.auth.password` | `-Ptagline.git.auth.username=bot`     | Overrides Git credentials for release operations from the command line.                         |
 
 ---
 
@@ -490,24 +477,8 @@ it also sets `GITHUB_ACTIONS=true`).
 
 ### GitHub Actions
 
-- **Detection**: `GITHUB_ACTIONS=true`
-- **Supported events**:
-    - **Tag push** (`GITHUB_EVENT_NAME=push`, `GITHUB_REF_TYPE=tag`): uses
-      `GITHUB_REF_NAME` directly. No checkout, token, or API call required.
-    - **Published release** (`GITHUB_EVENT_NAME=release`, payload
-      `action == "published"`): uses `release.tag_name` from
-      `GITHUB_EVENT_PATH`. No checkout, token, or API call required.
-    - **Branch push / manual dispatch** (`push` on a branch,
-      `workflow_dispatch`): queries
-      `GET {GITHUB_API_URL}/repos/{GITHUB_REPOSITORY}/tags` with pagination
-      (`per_page=100`).
-- **Environment variables**:
-    - `GITHUB_SHA`, `GITHUB_EVENT_NAME`, `GITHUB_REF_TYPE`, `GITHUB_REF_NAME`,
-      `GITHUB_EVENT_PATH`
-    - `GITHUB_REPOSITORY`, `GITHUB_API_URL` (defaults to
-      `https://api.github.com`; supports GitHub Enterprise)
-    - `GH_TOKEN` or `GITHUB_TOKEN` (`GH_TOKEN` takes precedence; sent as
-      `Authorization: Bearer <token>`)
+- **Events**: Tag pushes and published releases use the event's tag. Branch pushes and manual runs look up repository tags.
+- **Token**: Set `GITHUB_TOKEN` or `GH_TOKEN` for private repositories or rate-limited API access.
 - **Permissions**: Expose `GITHUB_TOKEN` (or `GH_TOKEN`) to the Gradle step and
   grant `contents: read` for private repositories:
 
@@ -525,140 +496,30 @@ steps:
 
 ### GitLab CI
 
-- **Detection**: `GITLAB_CI=true`
-- **Supported events**:
-    - **Tag pipeline** (`CI_COMMIT_TAG` is set): uses `CI_COMMIT_TAG` directly.
-      No API call required.
-    - **Branch push & manual pipelines** (`CI_PIPELINE_SOURCE` in `push`, `web`,
-      `api`, `trigger`): queries
-      `GET {CI_API_V4_URL}/projects/{CI_PROJECT_ID}/repository/tags` with
-      pagination (`per_page=100`).
-    - Other pipeline sources (e.g. merge request pipelines) fall back to local
-      Git.
-- **Environment variables**:
-    - `CI_COMMIT_SHA`, `CI_COMMIT_TAG`, `CI_PIPELINE_SOURCE`,
-      `CI_COMMIT_REF_NAME`, `CI_DEFAULT_BRANCH`
-    - `CI_PROJECT_ID`, `CI_API_V4_URL`
-    - `GITLAB_TOKEN` (takes precedence, sent as `PRIVATE-TOKEN`) or
-      `CI_JOB_TOKEN` (sent as `JOB-TOKEN`)
+- **Events**: Tag pipelines use `CI_COMMIT_TAG`. Branch pushes and manual pipelines look up repository tags; other pipeline sources use local Git.
+- **Token**: Uses `CI_JOB_TOKEN` by default; set `GITLAB_TOKEN` to use a personal or project token instead.
 
 ### Gitea Actions
 
-- **Detection**: `GITEA_ACTIONS=true` (checked before GitHub Actions)
-- **Supported events**:
-    - **Tag push** (`GITHUB_EVENT_NAME=push`, `GITHUB_REF_TYPE=tag`): uses
-      `GITHUB_REF_NAME` directly.
-    - **Published release** (`GITHUB_EVENT_NAME=release`, payload
-      `action == "published"`): uses `release.tag_name` from
-      `GITHUB_EVENT_PATH`.
-    - **Branch push / manual dispatch** (`push` on a branch,
-      `workflow_dispatch`): queries
-      `GET {GITHUB_API_URL}/repos/{GITHUB_REPOSITORY}/tags` with pagination
-      (`limit=50`).
-- **Environment variables**:
-    - `GITHUB_SHA`, `GITHUB_EVENT_NAME`, `GITHUB_REF_TYPE`, `GITHUB_REF_NAME`,
-      `GITHUB_EVENT_PATH`
-    - `GITHUB_REPOSITORY`, `GITHUB_API_URL`
-    - `GITEA_TOKEN` or `GITHUB_TOKEN` (`GITEA_TOKEN` takes precedence; sent as
-      `Authorization: token <token>`)
+- **Events**: Tag pushes and published releases use the event's tag. Branch pushes and manual runs look up repository tags.
+- **Token**: Set `GITEA_TOKEN` or `GITHUB_TOKEN` for private repositories.
 
-### Fallback, Timeouts, and Offline Mode
+### Fallback and Offline Mode
 
 Any unavailable CI operation automatically falls back to local Git (Git CLI,
 then JGit), including:
 
-- Missing CI credentials or metadata
-- Unsupported CI events or pipeline sources (e.g. pull/merge request events,
-  Jenkins, unknown CI systems)
-- Reachable lookup strategies (`HIGHEST_REACHABLE`, `NEAREST_REACHABLE`)
-- Gradle offline mode (`--offline`) on branch builds (exact tag/release events
-  still work offline)
-- HTTP errors, transport failures, malformed responses, or invalid pagination
-  links
+- Unsupported CI events or lookup strategies
+- Missing CI credentials or metadata, API errors, or Gradle offline mode (`--offline`)
 
-Key behaviors to keep in mind:
+Tag and release events can resolve offline because they provide the tag directly. Branch builds need an API lookup or local Git.
 
-- **Diagnostics**: Fallback reasons are logged at info level
-  (`./gradlew --info ...`). Credential values are never logged.
-- **Timeouts & pagination**: CI API requests use a 2-second connect and request
-  timeout. Pagination follows `Link` `rel="next"` headers, verifies every page
-  stays on the same repository tags endpoint, and rejects pagination cycles.
-- **Empty tag list vs error**: A successful HTTP 200 empty array `[]` means the
-  repository has no tags yet and resolves `initialVersion`—it does not trigger
-  fallback.
-- **Shallow clones on fallback**: Tagline never runs `git fetch` or unshallows a
-  repository. If local fallback runs on a shallow single-branch clone
-  (`fetch-depth: 1`) where tags are missing, Tagline will not see those tags and
-  will resolve `initialVersion`. Ensure tags/history are fetched if you rely on
-  local fallback.
-- **Double failure**: If both the CI provider and local fallback fail, Gradle
-  reports the local failure with the CI provider failure attached as a
-  suppressed exception.
+- An empty tag list uses `initialVersion`.
+- Local fallback does not fetch missing tags or history. Fetch them in advance if your checkout is shallow.
+- Use `./gradlew --info` to see why Tagline fell back; credentials are not logged.
 
 ---
 
 ## Configuration Cache
 
-Tagline reads repository metadata and tags through Gradle `ValueSource`
-implementations (`RepositoryMetadataSource` and `TagsSource`).
-
-- Tag lookup runs once per build during settings evaluation and is shared across
-  all projects.
-- On subsequent builds, Gradle validates the `ValueSource` inputs: if the
-  resolved metadata and tags are unchanged, the configuration cache entry is
-  reused; if the commit, branch, or selected tags change, the cache entry is
-  invalidated and recalculated.
-- Credential environment variables are read only as needed and are redacted from
-  diagnostic output.
-
----
-
-## Supported Scenarios
-
-Each scenario below is covered by automated tests (Gradle TestKit integration
-tests against real temporary repositories and recording fake provider APIs, plus
-pure resolver tests without mocks).
-
-| Scenario                                                            | Outcome                                                                                                                           | Evidence                                                     |
-|---------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
-| GitHub tag push without checkout/token                              | Exact tag version; no API call                                                                                                    | Integration test: single-module example, generated Maven POM |
-| GitHub published release without checkout/token                     | Payload tag version                                                                                                               | Same test, published-release event                           |
-| GitHub branch push on an already tagged commit                      | Exact version wins over a higher repository tag                                                                                   | Paginated HTTP fixture, multi-project build, generated POM   |
-| Untagged GitHub feature branch                                      | Highest version incremented, sanitized branch suffix, `-SNAPSHOT`                                                                 | Same multi-project test                                      |
-| GitHub manual build on default branch                               | Incremented version without branch or `-SNAPSHOT` suffix                                                                          | Same multi-project test                                      |
-| GitLab branch pipeline                                              | `HIGHEST_GLOBAL` lookup over paginated `/projects/{id}/repository/tags` with `JOB-TOKEN` (or `PRIVATE-TOKEN` from `GITLAB_TOKEN`) | Recording fake API                                           |
-| GitLab tag pipeline                                                 | `CI_COMMIT_TAG` used directly; no API call                                                                                        | Recording fake API                                           |
-| GitLab unsupported pipeline source                                  | Falls back to local Git                                                                                                           | Recording fake API                                           |
-| Gitea Actions (also sets `GITHUB_ACTIONS`)                          | Detected before GitHub; paginated `/api/v1` tags lookup with `token` authorization                                                | Recording fake API                                           |
-| Shared version in root/subproject                                   | Project API and publication version agree                                                                                         | Multi-module example run by TestKit                          |
-| Configuration-cache reuse and invalidation                          | Unchanged lookup reused; changed built revision recalculated                                                                      | GitHub and local integration tests                           |
-| Local annotated tag, then new commit                                | Exact tag version, then incremented version without `-SNAPSHOT` on the default branch                                             | Real repositories, Git CLI and JGit                          |
-| Local `NEAREST_REACHABLE` / `HIGHEST_REACHABLE` / `HIGHEST_GLOBAL`  | Distinct historical versions; an exact tag wins under all strategies                                                              | Older/newer tags plus a separate branch, both local backends |
-| Unknown CI, missing GitHub credentials, unsupported event/strategy  | Falls back to Git CLI, then JGit if Git is unavailable                                                                            | Real repository with populated/empty `PATH`                  |
-| Provider HTTP failure or offline build                              | Resolves local tags; `--offline` skips the API                                                                                    | HTTP 503 fixture                                             |
-| Explicit `GIT`/`JGIT` on a detached CI checkout                     | Keeps CI branch/revision, reads local tags, skips CI API; publication and configuration cache work                                | Real repository plus HTTP fixture                            |
-| Unavailable CI metadata or inactive providers                       | Uses local context                                                                                                                | Environment conversion tests                                 |
-| Failed provider lookup and failed local fallback                    | Local failure reported with provider failure attached; fallback reasons visible with `--info`                                     | Fallback tests and integration coverage                      |
-| Malformed GitHub payload or failed tag API transport                | Provider failures are normalized before local fallback                                                                            | Conversion and HTTP fixture tests                            |
-| Clone from a real `git://` remote (CLI and JGit clones)             | Tags and `origin/HEAD` default branch resolved by both local backends; zero provider calls                                        | In-process JGit daemon                                       |
-| Shallow single-branch clone (`fetch-depth: 1`)                      | Tags absent, so `initialVersion` is used without a warning (behavior pinned, not endorsed)                                        | Same Git server test                                         |
-| Initial versions, major/minor/patch, prereleases, custom formatting | As described in [How Versioning Works](#how-versioning-works)                                                                     | Pure resolver tests                                          |
-| Provider environment conversion                                     | Shared domain metadata, native endpoints, ordered token aliases, redacted credentials                                             | GitHub/GitLab conversion tests                               |
-
----
-
-## Implementation Status & Roadmap
-
-| Area                                                                                     | Status      | Notes                                                                                                                                                                        |
-|------------------------------------------------------------------------------------------|-------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Settings-level version resolution & `project.version` wiring                             | Implemented | Single shared version across root and subprojects; `ProjectTaglineExtension` on every project.                                                                               |
-| Branch policies (`all`, `default`, `named`), `TagLookup`, `VersionCreator`, sanitization | Implemented | Full `versioning` DSL and `-Ptagline.initialVersion` override.                                                                                                               |
-| CI providers: GitHub Actions, GitLab CI, Gitea Actions                                   | Implemented | Tag/release events without checkout; paginated `HIGHEST_GLOBAL` tag API for branch/manual events; automatic Git CLI -> JGit fallback.                                        |
-| Configuration cache (`ValueSource` inputs)                                               | Implemented | Reuses cache when metadata/tags are unchanged; invalidates on change.                                                                                                        |
-| `:release` task, `releasing` & `git` execution, release CLI flags                        | *(Planned)* | DSL blocks exist (`releasing`, `git`, `github`, `gitlab`, `gitea`); execution and CLI flags (`oldPrefix`, `forceVersion`, `dryRun`, `localOnly`, `git.auth.*`) are upcoming. |
-| PR/MR CI events, Jenkins provider, Gitea `GITEA_*` aliases                               | *(Planned)* | Currently fall back to local Git.                                                                                                                                            |
-| Independent per-module versioning & composite builds                                     | *(Planned)* | All projects in a build currently share one version.                                                                                                                         |
-| Prerelease promotion/counters & API rate-limit retries                                   | *(Planned)* | Prerelease tags are treated as ordinary SemVer tags; v1 `-alpha` markers are not supported.                                                                                  |
-
-> **Out of scope by design**: Dirty working-tree versioning (uncommitted changes
-> never alter the resolved version) and automatic `git fetch` / unshallowing.
+Gradle reuses the cached configuration when the commit, branch, and selected tags have not changed. For custom tasks, read version values during configuration rather than inside `doFirst` or `doLast`.

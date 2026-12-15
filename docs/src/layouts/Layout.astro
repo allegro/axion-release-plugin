@@ -1,0 +1,208 @@
+---
+import Header from '../components/Header.astro';
+import SearchModal from '../components/SearchModal.astro';
+import '../styles/global.css';
+
+interface Props {
+	title: string;
+	description?: string;
+	showMenuButton?: boolean;
+	showDocsLink?: boolean;
+}
+
+const {
+	title,
+	description = 'Tagline (pl.allegro.tech.build.tagline) — a Gradle settings plugin that resolves semantic versions from Git tags.',
+	showMenuButton = false,
+	showDocsLink = false,
+} = Astro.props;
+
+const fullTitle =
+	title === 'Tagline'
+		? 'Tagline — Gradle versions from Git tags'
+		: title === 'Getting Started'
+			? 'Tagline — Gradle Settings Plugin for Git Tag Versioning'
+			: `${title} — Tagline Docs`;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<script is:inline>
+			(() => {
+				const mql = window.matchMedia('(prefers-color-scheme: dark)');
+
+				function applySystemTheme() {
+					const theme = mql.matches ? 'dark' : 'light';
+					document.documentElement.setAttribute('data-theme', theme);
+					if (theme === 'dark') document.documentElement.setAttribute('data-pf-theme', 'dark');
+					else document.documentElement.removeAttribute('data-pf-theme');
+				}
+
+				applySystemTheme();
+				mql.addEventListener('change', applySystemTheme);
+			})();
+		</script>
+		<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+		/>
+		<link rel="stylesheet" href="/pagefind/pagefind-component-ui.css" />
+		<script is:inline src="/pagefind/pagefind-component-ui.js" type="module"></script>
+		<meta name="generator" content={Astro.generator} />
+		<meta name="description" content={description} />
+		<title>{fullTitle}</title>
+	</head>
+	<body>
+		<Header showMenuButton={showMenuButton} showDocsLink={showDocsLink} />
+		<slot />
+		<SearchModal />
+		<script is:inline>
+			(() => {
+				let codeIdCounter = 0;
+
+				async function copyFromTarget(target) {
+					if (!target) return false;
+					const text =
+						'value' in target && typeof target.value === 'string'
+							? target.value
+							: (target.innerText ?? target.textContent ?? '').trimEnd();
+					try {
+						await navigator.clipboard.writeText(text);
+						return true;
+					} catch {
+						return false;
+					}
+				}
+
+				function announceCopy(targetId, ok) {
+					if (!targetId) return;
+					const status = document.querySelector(`[data-copy-status-for="${CSS.escape(targetId)}"]`);
+					if (!status) return;
+					status.textContent = ok ? 'Copied' : 'Copy failed';
+					status.setAttribute('data-visible', 'true');
+					clearTimeout(Number(status.dataset.timerId || 0));
+					const timerId = window.setTimeout(() => {
+						status.removeAttribute('data-visible');
+					}, 1800);
+					status.dataset.timerId = String(timerId);
+				}
+
+				// Enhance Markdown code blocks with language header and copy button
+				document.querySelectorAll('.prose pre').forEach((pre) => {
+					if (
+						pre.getAttribute('data-language') === 'mermaid' ||
+						pre.querySelector('code.language-mermaid') ||
+						pre.closest('[data-no-auto-wrap]') ||
+						pre.parentElement?.classList.contains('code-block-wrapper')
+					) {
+						return;
+					}
+					const codeEl = pre.querySelector('code') || pre;
+					const targetId = `doc-code-${++codeIdCounter}`;
+					codeEl.id = targetId;
+
+					const lang =
+						pre.getAttribute('data-language') ||
+						Array.from(codeEl.classList)
+							.find((c) => c.startsWith('language-'))
+							?.replace('language-', '') ||
+						'text';
+
+					const wrapper = document.createElement('div');
+					wrapper.className = 'code-block-wrapper';
+
+					const header = document.createElement('div');
+					header.className = 'code-block-header';
+
+					const langLabel = document.createElement('span');
+					langLabel.className = 'code-block-lang';
+					langLabel.textContent = lang;
+
+					const copyGroup = document.createElement('div');
+					copyGroup.className = 'code-copy-group';
+
+					const status = document.createElement('span');
+					status.className = 'copy-status';
+					status.setAttribute('role', 'status');
+					status.setAttribute('aria-live', 'polite');
+					status.setAttribute('data-copy-status-for', targetId);
+					status.textContent = 'Copied';
+
+					const btn = document.createElement('button');
+					btn.type = 'button';
+					btn.className = 'copy-code-btn';
+					btn.setAttribute('command', '--copy-code');
+					btn.setAttribute('commandfor', targetId);
+					btn.setAttribute('aria-label', `Copy ${lang} code`);
+					btn.textContent = 'Copy';
+
+					copyGroup.appendChild(status);
+					copyGroup.appendChild(btn);
+					header.appendChild(langLabel);
+					header.appendChild(copyGroup);
+
+					pre.parentNode?.insertBefore(wrapper, pre);
+					wrapper.appendChild(header);
+					wrapper.appendChild(pre);
+				});
+
+				// Register Invoker Commands handler in capture phase, or click fallback when unsupported
+				if ('CommandEvent' in window) {
+					document.addEventListener(
+						'command',
+						async (event) => {
+							if (event.command !== '--copy-code') return;
+							const target = event.target;
+							if (!(target instanceof HTMLElement)) return;
+							const ok = await copyFromTarget(target);
+							announceCopy(target.id, ok);
+						},
+						true
+					);
+				} else {
+					document.addEventListener('click', async (event) => {
+						const btn = event.target instanceof Element ? event.target.closest('[command="--copy-code"]') : null;
+						if (!btn) return;
+						const targetId = btn.getAttribute('commandfor');
+						const target = targetId ? document.getElementById(targetId) : null;
+						if (!target) return;
+						const ok = await copyFromTarget(target);
+						announceCopy(targetId, ok);
+					});
+				}
+
+				// Wrap tables in keyboard-focusable container-query scroll regions
+				document.querySelectorAll('.prose table').forEach((table, index) => {
+					if (table.parentElement?.classList.contains('table-wrapper')) return;
+					const wrapper = document.createElement('div');
+					wrapper.className = 'table-wrapper';
+					wrapper.tabIndex = 0;
+					wrapper.setAttribute('role', 'region');
+					wrapper.setAttribute('aria-label', `Data table ${index + 1}`);
+					table.parentNode?.insertBefore(wrapper, table);
+					wrapper.appendChild(table);
+				});
+
+				// Add anchor links and tabindex="-1" to h2/h3 headings for scrollspy & direct linking
+				document.querySelectorAll('.prose h2[id], .prose h3[id]').forEach((heading) => {
+					heading.setAttribute('tabindex', '-1');
+					if (heading.querySelector('.heading-anchor')) return;
+					const anchor = document.createElement('a');
+					anchor.className = 'heading-anchor';
+					anchor.href = `#${heading.id}`;
+					anchor.setAttribute('aria-label', `Link to ${heading.textContent?.trim() || 'section'}`);
+					anchor.textContent = '#';
+					heading.appendChild(anchor);
+				});
+			})();
+		</script>
+	</body>
+</html>

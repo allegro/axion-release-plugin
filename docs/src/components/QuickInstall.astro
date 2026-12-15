@@ -1,0 +1,138 @@
+---
+import { Code } from 'astro:components';
+
+const kotlinSnippet = `plugins {
+    id("pl.allegro.tech.build.tagline") version "2.0.0"
+}
+
+rootProject.name = "my-project"`;
+
+const groovySnippet = `plugins {
+    id 'pl.allegro.tech.build.tagline' version '2.0.0'
+}
+
+rootProject.name = 'my-project'`;
+---
+
+<section
+	class="my-6 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#161b22] overflow-hidden"
+	aria-label="Plugin installation"
+	data-install-tabs
+>
+	<div class="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/50">
+		<div class="flex items-center gap-1" role="tablist" aria-label="Gradle DSL">
+			<button
+				type="button"
+				role="tab"
+				id="tab-kotlin"
+				aria-selected="true"
+				aria-controls="panel-kotlin"
+				data-tab-target="kotlin"
+				class="install-tab px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors cursor-pointer bg-white dark:bg-[#0d1117] text-zinc-950 dark:text-zinc-100 shadow-xs border border-zinc-200 dark:border-zinc-700/80"
+			>
+				settings.gradle.kts
+			</button>
+			<button
+				type="button"
+				role="tab"
+				id="tab-groovy"
+				aria-selected="false"
+				aria-controls="panel-groovy"
+				data-tab-target="groovy"
+				class="install-tab px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors cursor-pointer text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 border border-transparent"
+			>
+				settings.gradle
+			</button>
+		</div>
+
+		<div class="inline-flex items-center gap-2">
+			<span class="copy-status" role="status" aria-live="polite" data-copy-status-for="install-code-kotlin">Copied</span>
+			<button
+				type="button"
+				class="copy-code-btn"
+				data-install-copy
+				command="--copy-code"
+				commandfor="install-code-kotlin"
+				aria-label="Copy plugin declaration"
+			>
+				<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+					<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+					<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+				</svg>
+				<span>Copy</span>
+			</button>
+		</div>
+	</div>
+
+	<div id="panel-kotlin" role="tabpanel" aria-labelledby="tab-kotlin" data-tab-panel="kotlin">
+		<div id="install-code-kotlin" class="px-4 py-3.5 overflow-x-auto font-mono text-[13px] leading-[1.65]" data-no-auto-wrap>
+			<Code code={kotlinSnippet} lang="kotlin" themes={{ light: 'github-light', dark: 'github-dark' }} />
+		</div>
+	</div>
+
+	<div id="panel-groovy" role="tabpanel" aria-labelledby="tab-groovy" data-tab-panel="groovy" hidden>
+		<div id="install-code-groovy" class="px-4 py-3.5 overflow-x-auto font-mono text-[13px] leading-[1.65]" data-no-auto-wrap>
+			<Code code={groovySnippet} lang="groovy" themes={{ light: 'github-light', dark: 'github-dark' }} />
+		</div>
+	</div>
+
+	<div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-t border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-[#0d1117]/60 text-xs">
+		<div class="flex items-center gap-2 font-mono text-zinc-700 dark:text-zinc-300 min-w-0">
+			<span class="text-zinc-400 dark:text-zinc-500 select-none">$</span>
+			<code id="install-cli-cmd" class="truncate">./gradlew -q currentVersion</code>
+		</div>
+		<div class="inline-flex items-center gap-2 shrink-0">
+			<span class="copy-status" role="status" aria-live="polite" data-copy-status-for="install-cli-cmd">Copied</span>
+			<button
+				type="button"
+				class="copy-code-btn"
+				command="--copy-code"
+				commandfor="install-cli-cmd"
+				aria-label="Copy gradle command"
+			>
+				Copy
+			</button>
+		</div>
+	</div>
+</section>
+
+<script is:inline>
+	(() => {
+		const root = document.querySelector('[data-install-tabs]');
+		if (!root) return;
+		const tabs = Array.from(root.querySelectorAll('[data-tab-target]'));
+		const panels = Array.from(root.querySelectorAll('[data-tab-panel]'));
+		const copyBtn = root.querySelector('[data-install-copy]');
+		const statusEl = root.querySelector('[data-copy-status-for="install-code-kotlin"]');
+
+		tabs.forEach((tab) => {
+			tab.addEventListener('click', () => {
+				const target = tab.getAttribute('data-tab-target');
+				tabs.forEach((t) => {
+					const isSelected = t.getAttribute('data-tab-target') === target;
+					t.setAttribute('aria-selected', String(isSelected));
+					t.classList.toggle('bg-white', isSelected);
+					t.classList.toggle('dark:bg-[#0d1117]', isSelected);
+					t.classList.toggle('text-zinc-950', isSelected);
+					t.classList.toggle('dark:text-zinc-100', isSelected);
+					t.classList.toggle('shadow-xs', isSelected);
+					t.classList.toggle('border-zinc-200', isSelected);
+					t.classList.toggle('dark:border-zinc-700/80', isSelected);
+					t.classList.toggle('text-zinc-600', !isSelected);
+					t.classList.toggle('dark:text-zinc-400', !isSelected);
+					t.classList.toggle('border-transparent', !isSelected);
+				});
+				panels.forEach((panel) => {
+					panel.hidden = panel.getAttribute('data-tab-panel') !== target;
+				});
+				const codeId = target === 'groovy' ? 'install-code-groovy' : 'install-code-kotlin';
+				if (copyBtn) {
+					copyBtn.setAttribute('commandfor', codeId);
+				}
+				if (statusEl) {
+					statusEl.setAttribute('data-copy-status-for', codeId);
+				}
+			});
+		});
+	})();
+</script>

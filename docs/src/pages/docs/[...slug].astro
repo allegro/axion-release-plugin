@@ -1,0 +1,33 @@
+---
+import { render } from 'astro:content';
+import CiProviders from '../../components/CiProviders.astro';
+import QuickInstall from '../../components/QuickInstall.astro';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { getOrderedDocs, type DocEntry } from '../../lib/docs';
+
+export async function getStaticPaths() {
+	const docs = await getOrderedDocs();
+	return docs.map((entry) => ({
+		params: { slug: entry.id },
+		props: { entry },
+	}));
+}
+
+interface Props {
+	entry: DocEntry;
+}
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+---
+
+<DocsLayout entry={entry} headings={headings}>
+	{entry.id === 'getting-started' && (
+		<div slot="before-content">
+			<QuickInstall />
+			<CiProviders variant="compact" />
+		</div>
+	)}
+	{entry.id === 'ci-providers' && <CiProviders slot="before-content" variant="cards" />}
+	<Content />
+</DocsLayout>

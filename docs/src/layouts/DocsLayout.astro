@@ -1,0 +1,432 @@
+---
+import type { MarkdownHeading } from 'astro';
+import Layout from './Layout.astro';
+import { getDocUrl, getOrderedDocs, type DocEntry } from '../lib/docs';
+
+interface Props {
+	entry: DocEntry;
+	headings: MarkdownHeading[];
+}
+
+const { entry, headings } = Astro.props;
+const orderedDocs = await getOrderedDocs();
+const menuItems = [
+	...orderedDocs.slice(0, -1).map((item) => ({ type: 'doc' as const, item })),
+	{ type: 'releases' as const },
+	...orderedDocs.slice(-1).map((item) => ({ type: 'doc' as const, item })),
+];
+const currentIndex = orderedDocs.findIndex((item) => item.id === entry.id);
+const prevDoc = currentIndex > 0 ? orderedDocs[currentIndex - 1] : null;
+const nextDoc = currentIndex >= 0 && currentIndex < orderedDocs.length - 1 ? orderedDocs[currentIndex + 1] : null;
+const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+---
+
+<Layout title={entry.data.title} description={entry.data.description} showMenuButton={true}>
+	<div class="mx-auto flex w-full max-w-[90rem] flex-1">
+		<!-- Mobile drawer backdrop -->
+		<div
+			id="sidebar-backdrop"
+			hidden
+			class="fixed inset-x-0 top-14 bottom-0 z-30 bg-zinc-950/50 backdrop-blur-[2px] lg:hidden"
+		></div>
+
+		<!-- Left sidebar: flat list of doc sections -->
+		<aside
+			id="docs-sidebar"
+			aria-label="Documentation sections"
+			class="fixed top-14 bottom-0 left-0 z-40 w-64 -translate-x-full border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0d1117] transition-transform duration-200 lg:static lg:z-auto lg:w-60 lg:shrink-0 lg:translate-x-0 lg:bg-transparent"
+		>
+			<nav class="sticky top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto px-4 py-6">
+				<ul class="space-y-0.5 border-l border-zinc-200 dark:border-zinc-800">
+					{menuItems.map((menuItem) => {
+						if (menuItem.type === 'releases') {
+							return (
+								<li>
+									<a
+										href="https://github.com/allegro/axion-release-plugin/releases"
+										class="block -ml-px border-l-2 border-transparent py-1.5 pl-3.5 pr-2 text-[13.5px] leading-snug text-zinc-600 transition-colors hover:border-zinc-400 hover:text-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
+									>
+										GitHub releases
+										<svg class="ml-1 inline-block h-3 w-3 align-[-1px]" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+											<path d="M11 3h6v6m0-6-8 8" />
+											<path d="M15 11v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+										</svg>
+									</a>
+								</li>
+							);
+						}
+						const { item } = menuItem;
+						const isActive = item.id === entry.id;
+						return (
+							<li>
+								<a
+									href={getDocUrl(item.id)}
+									aria-current={isActive ? 'page' : undefined}
+									class:list={[
+										'block -ml-px border-l-2 py-1.5 pl-3.5 pr-2 text-[13.5px] leading-snug transition-colors',
+										isActive
+											? 'border-orange-600 dark:border-orange-400 font-medium text-orange-600 dark:text-orange-400 bg-orange-50/50 dark:bg-orange-500/10 rounded-r-md'
+											: 'border-transparent text-zinc-600 dark:text-zinc-400 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-950 dark:hover:text-zinc-100',
+									]}
+								>
+									{item.data.title}
+								</a>
+							</li>
+						);
+					})}
+				</ul>
+			</nav>
+		</aside>
+
+		<!-- Main content -->
+		<main class="min-w-0 flex-1 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
+			<article class="mx-auto max-w-3xl" data-pagefind-body>
+				<!-- Breadcrumbs -->
+				<nav aria-label="Breadcrumb" class="mb-4">
+					<ol class="breadcrumb-list flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+						<li>
+							<a href="/" class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Docs</a>
+						</li>
+						<li>
+							<span aria-current="page" class="text-zinc-800 dark:text-zinc-200 font-medium">
+								{entry.data.title}
+							</span>
+						</li>
+					</ol>
+				</nav>
+
+				<header class="mb-7 border-b border-zinc-200 dark:border-zinc-800 pb-6">
+					<h1 class="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-zinc-950 dark:text-zinc-100">
+						{entry.data.title}
+					</h1>
+					<p class="mt-2.5 text-[15.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+						{entry.data.description}
+					</p>
+				</header>
+
+				<!-- Mobile / tablet collapsible TOC -->
+				{tocHeadings.length > 0 && (
+					<details class="mb-7 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#161b22] xl:hidden">
+						<summary class="cursor-pointer px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 select-none">
+							On this page
+						</summary>
+						<ul class="border-t border-zinc-200 dark:border-zinc-800 px-4 py-2.5 space-y-1.5 text-xs">
+							{tocHeadings.map((heading) => (
+								<li class:list={[heading.depth === 3 && 'pl-3']}>
+									<a
+										href={`#${heading.slug}`}
+										class="block py-0.5 text-zinc-600 dark:text-zinc-400 hover:text-orange-600 dark:hover:text-orange-400"
+									>
+										{heading.text}
+									</a>
+								</li>
+							))}
+						</ul>
+					</details>
+				)}
+
+				<slot name="before-content" />
+
+				<div class="prose">
+					<slot />
+				</div>
+
+				<!-- Previous / Next navigation -->
+				<nav
+					aria-label="Page navigation"
+					class="mt-12 grid grid-cols-1 gap-3 border-t border-zinc-200 dark:border-zinc-800 pt-6 sm:grid-cols-2"
+				>
+					{prevDoc ? (
+						<a
+							href={getDocUrl(prevDoc.id)}
+							class="group flex flex-col gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-4 py-3 hover:border-orange-500/60 dark:hover:border-orange-400/50 hover:bg-zinc-50 dark:hover:bg-[#161b22] transition-colors"
+						>
+							<span class="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+								<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+									<path d="m15 18-6-6 6-6"></path>
+								</svg>
+								Previous
+							</span>
+							<span class="text-sm font-medium text-zinc-900 dark:text-zinc-100 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+								{prevDoc.data.title}
+							</span>
+						</a>
+					) : (
+						<div class="hidden sm:block" />
+					)}
+
+					{nextDoc ? (
+						<a
+							href={getDocUrl(nextDoc.id)}
+							class="group flex flex-col items-end gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-4 py-3 text-right hover:border-orange-500/60 dark:hover:border-orange-400/50 hover:bg-zinc-50 dark:hover:bg-[#161b22] transition-colors"
+						>
+							<span class="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+								Next
+								<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+									<path d="m9 18 6-6-6-6"></path>
+								</svg>
+							</span>
+							<span class="text-sm font-medium text-zinc-900 dark:text-zinc-100 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+								{nextDoc.data.title}
+							</span>
+						</a>
+					) : (
+						<div class="hidden sm:block" />
+					)}
+				</nav>
+
+			</article>
+		</main>
+
+		<!-- Right sidebar: sticky On This Page TOC -->
+		<aside class="hidden w-56 shrink-0 xl:block" aria-label="On this page">
+			{tocHeadings.length > 0 && (
+				<nav class="toc-nav sticky top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto py-10 pr-5 pl-2">
+					<p class="mb-2.5 pl-3 text-xs font-medium text-zinc-900 dark:text-zinc-200">On this page</p>
+					<ul class="border-l border-zinc-200 dark:border-zinc-800 space-y-0.5">
+						{tocHeadings.map((heading) => (
+							<li>
+								<a
+									href={`#${heading.slug}`}
+									data-toc-slug={heading.slug}
+									class:list={[
+										'toc-link block -ml-px border-l-2 border-transparent py-1 pr-2 text-[12.5px] leading-snug text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors',
+										heading.depth === 3 ? 'pl-6' : 'pl-3',
+									]}
+								>
+									{heading.text}
+								</a>
+							</li>
+						))}
+					</ul>
+				</nav>
+			)}
+		</aside>
+	</div>
+</Layout>
+
+<script is:inline>
+	(() => {
+		const toggleBtn = document.getElementById('mobile-menu-toggle');
+		const sidebar = document.getElementById('docs-sidebar');
+		const backdrop = document.getElementById('sidebar-backdrop');
+
+		function setMenuOpen(open) {
+			if (!sidebar || !backdrop || !toggleBtn) return;
+			sidebar.classList.toggle('-translate-x-full', !open);
+			sidebar.classList.toggle('translate-x-0', open);
+			backdrop.hidden = !open;
+			toggleBtn.setAttribute('aria-expanded', String(open));
+		}
+
+		toggleBtn?.addEventListener('click', () => {
+			setMenuOpen(sidebar?.classList.contains('-translate-x-full'));
+		});
+		backdrop?.addEventListener('click', () => setMenuOpen(false));
+		sidebar?.querySelectorAll('a').forEach((link) => {
+			link.addEventListener('click', () => setMenuOpen(false));
+		});
+		document.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && sidebar && !sidebar.classList.contains('-translate-x-full')) {
+				setMenuOpen(false);
+			}
+		});
+
+		// Scrollspy: native scroll-target-group + aria-current sync, or IntersectionObserver fallback
+		const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+		if (tocLinks.length > 0) {
+			const supportsNativeScrollspy = CSS.supports('scroll-target-group', 'auto');
+
+			const setAriaCurrent = (activeLink) => {
+				tocLinks.forEach((link) => {
+					if (link === activeLink) {
+						link.setAttribute('aria-current', 'location');
+					} else {
+						link.removeAttribute('aria-current');
+					}
+				});
+			};
+
+			if (supportsNativeScrollspy) {
+				const syncNative = () => {
+					const current = tocLinks.find((link) => link.matches(':target-current')) || tocLinks[0];
+					setAriaCurrent(current);
+				};
+				syncNative();
+				window.addEventListener('scrollend', syncNative, { passive: true });
+			} else {
+				const headingElements = tocLinks
+					.map((link) => document.getElementById(link.getAttribute('data-toc-slug') || ''))
+					.filter(Boolean);
+
+				const setActiveSlug = (slug) => {
+					let matched = null;
+					tocLinks.forEach((link) => {
+						const isActive = link.getAttribute('data-toc-slug') === slug;
+						link.classList.toggle('target-current', isActive);
+						if (isActive) matched = link;
+					});
+					setAriaCurrent(matched);
+				};
+
+				const observer = new IntersectionObserver(
+					(entries) => {
+						const visible = entries
+							.filter((entry) => entry.isIntersecting)
+							.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+						if (visible.length > 0) {
+							setActiveSlug(visible[0].target.id);
+						}
+					},
+					{ rootMargin: '-80px 0px -65% 0px', threshold: 0 }
+				);
+
+				headingElements.forEach((el) => observer.observe(el));
+				if (headingElements[0]) {
+					setActiveSlug(headingElements[0].id);
+				}
+			}
+		}
+	})();
+</script>
+
+<script>
+	const mermaidPres = Array.from(
+		document.querySelectorAll<HTMLPreElement>('.prose pre[data-language="mermaid"], .prose pre:has(> code.language-mermaid)')
+	);
+
+	const diagrams: HTMLElement[] = mermaidPres.map((pre) => {
+		const source = (pre.textContent ?? '').trim();
+		const figure = document.createElement('figure');
+		figure.className = 'mermaid-diagram';
+		figure.setAttribute('data-mermaid-diagram', '');
+
+		const sourceEl = document.createElement('pre');
+		sourceEl.className = 'mermaid-source';
+		sourceEl.hidden = true;
+		sourceEl.textContent = source;
+
+		const canvasEl = document.createElement('div');
+		canvasEl.className = 'mermaid-canvas';
+		canvasEl.setAttribute('role', 'img');
+		canvasEl.setAttribute('aria-label', 'Diagram');
+
+		figure.appendChild(sourceEl);
+		figure.appendChild(canvasEl);
+		pre.replaceWith(figure);
+		return figure;
+	});
+
+	if (diagrams.length > 0) {
+		let renderRun = 0;
+
+		const getTheme = (): 'light' | 'dark' =>
+			document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+
+		const getThemeConfig = (mode: 'light' | 'dark') =>
+			mode === 'dark'
+				? {
+						theme: 'base' as const,
+						themeVariables: {
+							darkMode: true,
+							background: 'transparent',
+							fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+							fontSize: '13.5px',
+							primaryColor: '#161b22',
+							primaryTextColor: '#e6edf3',
+							primaryBorderColor: '#30363d',
+							secondaryColor: '#251c16',
+							secondaryTextColor: '#fed7aa',
+							secondaryBorderColor: '#fb923c',
+							tertiaryColor: '#1f242c',
+							tertiaryTextColor: '#e6edf3',
+							tertiaryBorderColor: '#30363d',
+							lineColor: '#8b949e',
+							textColor: '#e6edf3',
+							mainBkg: '#161b22',
+							nodeBorder: '#30363d',
+							clusterBkg: '#0d1117',
+							clusterBorder: '#30363d',
+							edgeLabelBackground: '#161b22',
+						},
+					}
+				: {
+						theme: 'base' as const,
+						themeVariables: {
+							darkMode: false,
+							background: 'transparent',
+							fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+							fontSize: '13.5px',
+							primaryColor: '#ffffff',
+							primaryTextColor: '#18181b',
+							primaryBorderColor: '#d4d4d8',
+							secondaryColor: '#fff7ed',
+							secondaryTextColor: '#9a3412',
+							secondaryBorderColor: '#ea580c',
+							tertiaryColor: '#f4f4f5',
+							tertiaryTextColor: '#18181b',
+							tertiaryBorderColor: '#d4d4d8',
+							lineColor: '#71717a',
+							textColor: '#27272a',
+							mainBkg: '#ffffff',
+							nodeBorder: '#d4d4d8',
+							clusterBkg: '#fafafa',
+							clusterBorder: '#e4e4e7',
+							edgeLabelBackground: '#fafafa',
+						},
+					};
+
+		const renderAll = async () => {
+			const runId = ++renderRun;
+			const { default: mermaid } = await import('mermaid');
+			if (runId !== renderRun) return;
+
+			const mode = getTheme();
+			mermaid.initialize({
+				startOnLoad: false,
+				securityLevel: 'strict',
+				flowchart: {
+					htmlLabels: true,
+					curve: 'basis',
+					padding: 14,
+					nodeSpacing: 38,
+					rankSpacing: 44,
+				},
+				...getThemeConfig(mode),
+			});
+
+			for (let i = 0; i < diagrams.length; i++) {
+				const container = diagrams[i];
+				const sourceEl = container.querySelector('.mermaid-source');
+				const canvasEl = container.querySelector('.mermaid-canvas');
+				const source = sourceEl?.textContent?.trim();
+				if (!source || !canvasEl) continue;
+
+				try {
+					const { svg } = await mermaid.render(`mermaid-svg-${runId}-${i}`, source);
+					if (runId !== renderRun) return;
+					canvasEl.innerHTML = svg;
+				} catch {
+					if (sourceEl instanceof HTMLElement) {
+						sourceEl.hidden = false;
+					}
+				}
+			}
+		};
+
+		void renderAll();
+
+		let lastTheme = getTheme();
+		const observer = new MutationObserver(() => {
+			const nextTheme = getTheme();
+			if (nextTheme !== lastTheme) {
+				lastTheme = nextTheme;
+				void renderAll();
+			}
+		});
+		observer.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ['data-theme'],
+		});
+	}
+</script>

@@ -1,0 +1,288 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+	color-scheme: light dark;
+	--accent: #ea580c;
+	--accent-dark: #fb923c;
+	--pf-font: var(--font-sans);
+	--pf-outline-focus: var(--accent);
+}
+
+:root:has(meta[name='color-scheme'][content='light']),
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root:has(meta[name='color-scheme'][content='dark']),
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--pf-outline-focus: var(--accent-dark);
+}
+
+@layer base {
+	html {
+		scroll-behavior: smooth;
+		scroll-padding-top: 4.75rem;
+		font-family: var(--font-sans);
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		html {
+			scroll-behavior: auto;
+		}
+	}
+
+	body {
+		@apply bg-white text-zinc-900 dark:bg-[#0d1117] dark:text-[#e6edf3] min-h-dvh flex flex-col;
+	}
+
+	::selection {
+		@apply bg-orange-500/20 text-zinc-950 dark:bg-orange-400/25 dark:text-white;
+	}
+
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-orange-600 dark:outline-orange-400;
+	}
+}
+
+/* Shiki dual-theme switching */
+.astro-code,
+.astro-code span {
+	color: var(--shiki-light);
+	background-color: transparent !important;
+}
+
+[data-theme='dark'] .astro-code,
+[data-theme='dark'] .astro-code span {
+	color: var(--shiki-dark);
+	background-color: transparent !important;
+}
+
+/* Breadcrumb decorative separator */
+.breadcrumb-list li + li::before {
+	content: '/' / '';
+	@apply mr-2 text-zinc-400 dark:text-zinc-600 select-none;
+}
+
+/* Scrollspy native + fallback */
+.toc-nav {
+	scroll-target-group: auto;
+}
+
+.toc-link:is(:target-current, .target-current) {
+	@apply text-orange-600 dark:text-orange-400 border-l-orange-600 dark:border-l-orange-400 font-medium;
+}
+
+/* Native <dialog> modal styling */
+dialog.docs-dialog {
+	overscroll-behavior: contain;
+}
+
+dialog.docs-dialog::backdrop {
+	background: rgb(9 9 11 / 0.55);
+	backdrop-filter: blur(3px);
+	overscroll-behavior: contain;
+}
+
+/* Markdown prose styles */
+.prose {
+	@apply text-[15.5px] leading-[1.72] text-zinc-700 dark:text-zinc-300;
+}
+
+.prose > :first-child {
+	@apply mt-0;
+}
+
+.prose > :last-child {
+	@apply mb-0;
+}
+
+.prose h2 {
+	@apply relative mt-10 mb-3.5 pb-2 text-[1.35rem] font-semibold tracking-[-0.02em] text-zinc-950 dark:text-zinc-100 border-b border-zinc-200 dark:border-zinc-800/90 scroll-mt-20;
+}
+
+.prose h3 {
+	@apply relative mt-7 mb-2.5 text-[1.08rem] font-semibold tracking-[-0.015em] text-zinc-950 dark:text-zinc-100 scroll-mt-20;
+}
+
+.prose h4 {
+	@apply mt-5 mb-2 text-[0.95rem] font-semibold text-zinc-900 dark:text-zinc-100 scroll-mt-20;
+}
+
+.prose h2:focus,
+.prose h3:focus {
+	@apply outline-none;
+}
+
+.prose .heading-anchor {
+	@apply ml-2 font-mono text-[0.85em] font-normal text-zinc-400 dark:text-zinc-600 opacity-0 transition-opacity no-underline hover:text-orange-600 dark:hover:text-orange-400 focus-visible:opacity-100;
+}
+
+.prose h2:hover .heading-anchor,
+.prose h3:hover .heading-anchor,
+.prose h2:focus-within .heading-anchor,
+.prose h3:focus-within .heading-anchor {
+	@apply opacity-100;
+}
+
+.prose p {
+	@apply my-4;
+}
+
+.prose strong {
+	@apply font-semibold text-zinc-950 dark:text-zinc-100;
+}
+
+.prose a:not(.heading-anchor) {
+	@apply text-orange-600 dark:text-orange-400 underline decoration-orange-600/35 dark:decoration-orange-400/35 underline-offset-[3px] hover:decoration-orange-600 dark:hover:decoration-orange-400 transition-colors;
+}
+
+.prose ul,
+.prose ol {
+	@apply my-4 pl-6 space-y-1.5;
+}
+
+.prose ul {
+	@apply list-disc;
+}
+
+.prose ol {
+	@apply list-decimal;
+}
+
+.prose li::marker {
+	@apply text-zinc-400 dark:text-zinc-500;
+}
+
+.prose li > ul,
+.prose li > ol {
+	@apply my-1.5;
+}
+
+.prose :not(pre) > code {
+	@apply font-mono text-[0.84em] px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800/90 text-zinc-900 dark:text-zinc-200 border border-zinc-200/80 dark:border-zinc-700/70;
+}
+
+/* Callout / admonition styling for blockquotes */
+.prose blockquote {
+	@apply my-5 px-4 py-3 rounded-r-lg border-l-[3px] border-orange-500 dark:border-orange-400 bg-orange-50/60 dark:bg-orange-950/20 text-zinc-700 dark:text-zinc-300 text-[0.93rem];
+}
+
+.prose blockquote p {
+	@apply my-0;
+}
+
+.prose blockquote p + p {
+	@apply mt-2;
+}
+
+.prose hr {
+	@apply my-8 border-0 border-t border-zinc-200 dark:border-zinc-800;
+}
+
+/* Code blocks with language header & copy bar */
+.code-block-wrapper {
+	@apply my-5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#161b22] overflow-hidden;
+}
+
+.code-block-header {
+	@apply flex items-center justify-between px-3.5 py-1.5 border-b border-zinc-200/90 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/50 text-xs;
+}
+
+.code-block-lang {
+	@apply font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400 select-none;
+}
+
+.code-copy-group {
+	@apply inline-flex items-center gap-2;
+}
+
+.copy-status {
+	@apply text-[11px] font-medium text-emerald-700 dark:text-emerald-400 opacity-0 transition-opacity pointer-events-none select-none;
+}
+
+.copy-status[data-visible='true'] {
+	@apply opacity-100;
+}
+
+.copy-code-btn {
+	@apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer;
+}
+
+.copy-prompt-btn {
+	@apply min-h-9 gap-2 rounded-md border border-zinc-300 bg-white px-3 text-xs text-zinc-700 hover:border-orange-400 hover:bg-orange-50 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 dark:border-zinc-700 dark:bg-[#161b22] dark:text-zinc-300 dark:hover:border-orange-700 dark:hover:bg-orange-950/30 dark:hover:text-zinc-100 dark:focus-visible:outline-orange-400;
+}
+
+.code-block-wrapper pre {
+	@apply m-0 px-4 py-3.5 overflow-x-auto font-mono text-[13px] leading-[1.65] bg-transparent;
+}
+
+.code-block-wrapper pre code {
+	@apply bg-transparent border-0 p-0 text-inherit;
+}
+
+/* Responsive data tables with container queries */
+.table-wrapper {
+	container-type: inline-size;
+	@apply my-6 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0d1117];
+}
+
+.table-wrapper:focus-visible {
+	@apply outline-2 outline-offset-2 outline-orange-600 dark:outline-orange-400;
+}
+
+.prose table {
+	@apply w-full border-collapse text-[13.5px] leading-[1.55] text-left;
+}
+
+.prose thead th {
+	@apply sticky top-0 z-10 px-3.5 py-2.5 font-semibold text-zinc-900 dark:text-zinc-100 bg-zinc-50 dark:bg-[#161b22] border-b border-zinc-200 dark:border-zinc-800 whitespace-nowrap;
+}
+
+.prose tbody td {
+	@apply px-3.5 py-2.5 align-top border-b border-zinc-200/80 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300;
+}
+
+.prose tbody tr:last-child td {
+	@apply border-b-0;
+}
+
+.prose tbody tr:hover td {
+	@apply bg-zinc-50/70 dark:bg-zinc-900/40;
+}
+
+@container (max-width: 520px) {
+	.prose table {
+		@apply text-[12.5px];
+	}
+	.prose thead th,
+	.prose tbody td {
+		@apply px-2.5 py-2;
+	}
+}
+
+/* Mermaid diagrams */
+.mermaid-diagram {
+	@apply my-6 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#161b22] p-4 sm:p-6;
+}
+
+.mermaid-canvas {
+	@apply flex justify-center;
+}
+
+.mermaid-canvas svg {
+	@apply max-w-full h-auto;
+}
+
+.mermaid-source:not([hidden]) {
+	@apply m-0 overflow-x-auto font-mono text-[13px] leading-[1.6] text-zinc-700 dark:text-zinc-300;
+}

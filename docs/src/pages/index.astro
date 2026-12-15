@@ -1,0 +1,147 @@
+---
+import CiProviders from '../components/CiProviders.astro';
+import CompanyMarquee from '../components/CompanyMarquee.astro';
+import QuickInstall from '../components/QuickInstall.astro';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout
+	title="Tagline"
+	description="A Gradle settings plugin that resolves project versions from Git tags, with sensible defaults for common builds."
+	showDocsLink={true}
+>
+	<main data-pagefind-body>
+		<section class="mx-auto w-full max-w-[90rem] px-5 pb-12 pt-14 sm:px-8 lg:px-12 lg:pb-16 lg:pt-20">
+			<div class="grid gap-10">
+				<div class="grid gap-8 md:grid-cols-2 md:items-center md:gap-10">
+					<div>
+						<p class="mb-5 text-sm font-medium text-orange-700 dark:text-orange-400">Gradle plugin</p>
+						<h1 class="max-w-3xl text-4xl font-semibold leading-[1.08] tracking-[-0.045em] text-zinc-950 dark:text-zinc-100 sm:text-5xl lg:text-6xl">
+							Your project version,<br class="hidden sm:block" /> straight from Git tags.
+						</h1>
+						<p class="mt-6 max-w-2xl text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
+							Tagline resolves semantic versions from Git tags and sets <code class="font-mono text-[0.9em]">project.version</code> across your build. Start with the defaults; customize only when you need to.
+						</p>
+						<div class="mt-8 flex flex-wrap items-center gap-3">
+							<a
+								href="/docs/getting-started/"
+								class="inline-flex min-h-10 items-center rounded-md bg-orange-600 px-4 text-sm font-medium text-white hover:bg-orange-700 focus-visible:outline-orange-600"
+							>
+								Get started
+							</a>
+							<a
+								href="https://github.com/allegro/axion-release-plugin"
+								aria-label="Star on GitHub"
+								class="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-zinc-300 px-3 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+							>
+								<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+									<path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.1c-3.1.67-3.76-1.32-3.76-1.32-.5-1.3-1.24-1.65-1.24-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.76 2.2 3.32 1.67.1-.73.4-1.22.7-1.5-2.48-.28-5.08-1.24-5.08-5.53 0-1.22.44-2.21 1.16-2.99-.12-.28-.5-1.42.11-2.96 0 0 .95-.3 3.05 1.14a10.62 10.62 0 0 1 5.55 0c2.1-1.44 3.05-1.14 3.05-1.14.61 1.54.23 2.68.11 2.96.72.78 1.16 1.77 1.16 2.99 0 4.3-2.6 5.25-5.09 5.52.4.35.76 1.03.76 2.08v3.08c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z" />
+								</svg>
+								<span class="tabular-nums" aria-hidden="true" data-github-stars>643</span>
+							</a>
+						</div>
+					</div>
+					<img src="/logo.svg" alt="" aria-hidden="true" class="hidden w-40 shrink-0 justify-self-center dark:brightness-0 dark:invert md:block md:translate-x-[clamp(2rem,8vw,15.625rem)] lg:w-56 2xl:w-64" />
+				</div>
+
+				<aside aria-label="Coding agent prompts" class="grid gap-8 md:w-1/2 lg:grid-cols-2 lg:gap-6">
+					<div class="flex flex-col items-start gap-3">
+						<div>
+							<h3 class="text-sm font-medium text-zinc-900 dark:text-zinc-100">New setup</h3>
+							<p id="setup-agent-prompt" class="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+								Set up Tagline with its defaults.<br /> Follow the quick start, run <code class="font-mono text-[0.9em]">./gradlew currentVersion</code>, and report what changed.
+							</p>
+						</div>
+						<div class="inline-flex min-h-9 shrink-0 items-center gap-2">
+							<button type="button" class="copy-code-btn copy-prompt-btn" command="--copy-code" commandfor="setup-agent-prompt">
+								<svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+									<rect x="6.5" y="6.5" width="10" height="11" rx="1.5"></rect>
+									<path d="M13.5 6.5V4.75A1.75 1.75 0 0 0 11.75 3h-7A1.75 1.75 0 0 0 3 4.75v8.5A1.75 1.75 0 0 0 4.75 15H6.5"></path>
+								</svg>
+								Copy setup prompt
+							</button>
+							<span class="copy-status" role="status" aria-live="polite" data-copy-status-for="setup-agent-prompt"></span>
+						</div>
+					</div>
+					<div class="flex flex-col items-start gap-3">
+						<div>
+							<h3 class="text-sm font-medium text-zinc-900 dark:text-zinc-100">Migration</h3>
+							<p id="migration-agent-prompt" class="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+								Migrate from Axion Release v1 to Tagline. Follow the migration guide, preserve custom behavior, and run <code class="font-mono text-[0.9em]">./gradlew currentVersion</code>.
+							</p>
+						</div>
+						<div class="inline-flex min-h-9 shrink-0 items-center gap-2">
+							<button type="button" class="copy-code-btn copy-prompt-btn" command="--copy-code" commandfor="migration-agent-prompt">
+								<svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+									<rect x="6.5" y="6.5" width="10" height="11" rx="1.5"></rect>
+									<path d="M13.5 6.5V4.75A1.75 1.75 0 0 0 11.75 3h-7A1.75 1.75 0 0 0 3 4.75v8.5A1.75 1.75 0 0 0 4.75 15H6.5"></path>
+								</svg>
+								Copy migration prompt
+							</button>
+							<span class="copy-status" role="status" aria-live="polite" data-copy-status-for="migration-agent-prompt"></span>
+						</div>
+					</div>
+				</aside>
+			</div>
+		</section>
+
+		<CompanyMarquee />
+
+		<section aria-labelledby="quick-start-title" class="bg-zinc-50/80 dark:bg-[#111820]">
+			<div class="mx-auto grid w-full max-w-[90rem] gap-6 px-5 py-10 sm:px-8 lg:px-12 lg:py-14">
+				<div>
+					<h2 id="quick-start-title" class="text-2xl font-semibold tracking-[-0.03em] text-zinc-950 dark:text-zinc-100">Start with the defaults</h2>
+					<p class="mt-3 max-w-md text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+						Apply the plugin in <code class="font-mono text-[0.9em]">settings.gradle(.kts)</code>. Tagline reads matching Git tags, sets the version for every project, and adds a task to print&nbsp;it.
+					</p>
+					<a href="/docs/getting-started/" class="mt-4 inline-flex text-sm font-medium text-orange-700 underline decoration-orange-300 underline-offset-4 hover:text-orange-800 dark:text-orange-400 dark:decoration-orange-800 dark:hover:text-orange-300">
+						Read the quick start
+					</a>
+				</div>
+				<div>
+					<QuickInstall />
+					<CiProviders variant="compact" />
+				</div>
+			</div>
+		</section>
+
+		<section id="about" aria-labelledby="about-title" class="mx-auto grid w-full max-w-[90rem] gap-8 px-5 py-12 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:px-12 lg:py-16">
+			<div>
+				<h2 id="about-title" class="text-2xl font-semibold tracking-[-0.03em] text-zinc-950 dark:text-zinc-100">About Tagline</h2>
+				<p class="mt-4 max-w-xl text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+					Tagline grew out of Axion Release at Allegro. The plugin has been used across many projects and companies; Tagline carries that work forward with a settings-plugin design and sensible defaults.
+				</p>
+				<p class="mt-4 text-sm font-medium text-zinc-600 dark:text-zinc-400">
+					Made with love by <a href="https://github.com/bgalek" class="text-orange-700 underline decoration-orange-300 underline-offset-4 hover:text-orange-800 dark:text-orange-400 dark:decoration-orange-800 dark:hover:text-orange-300">bgalek</a> and <a href="https://github.com/radoslaw-panuszewski" class="text-orange-700 underline decoration-orange-300 underline-offset-4 hover:text-orange-800 dark:text-orange-400 dark:decoration-orange-800 dark:hover:text-orange-300">radoslaw-panuszewski</a>
+				</p>
+			</div>
+			<div class="border-l border-zinc-200 pl-6 dark:border-zinc-800">
+				<h3 class="text-lg font-semibold text-zinc-950 dark:text-zinc-100">From Axion Release to Tagline</h3>
+				<p class="mt-3 max-w-xl text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+					The v2 name puts the focus on the core idea: your project version comes from Git tags. Existing v1 builds can start with the defaults, then adjust any custom behavior they rely on.
+				</p>
+				<a href="/docs/migrating-from-v1/" class="mt-4 inline-flex text-sm font-medium text-orange-700 underline decoration-orange-300 underline-offset-4 hover:text-orange-800 dark:text-orange-400 dark:decoration-orange-800 dark:hover:text-orange-300">
+					Read the migration guide
+				</a>
+			</div>
+		</section>
+	</main>
+	<script is:inline>
+		(async () => {
+			const stars = document.querySelector('[data-github-stars]');
+			if (!(stars instanceof HTMLElement)) return;
+
+			try {
+				const response = await fetch('https://api.github.com/repos/allegro/axion-release-plugin', {
+					headers: { Accept: 'application/vnd.github+json' },
+				});
+				if (!response.ok) return;
+
+				const repository = await response.json();
+				if (!Number.isInteger(repository.stargazers_count)) return;
+
+				stars.textContent = new Intl.NumberFormat().format(repository.stargazers_count);
+			} catch {}
+		})();
+	</script>
+</Layout>

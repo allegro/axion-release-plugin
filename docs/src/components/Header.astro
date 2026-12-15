@@ -1,0 +1,64 @@
+---
+interface Props {
+	showMenuButton?: boolean;
+	showDocsLink?: boolean;
+}
+
+const { showMenuButton = false, showDocsLink = false } = Astro.props;
+---
+
+<header class="sticky top-0 z-40 h-14 border-b border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-[#0d1117]/90 backdrop-blur-md">
+	<div class="mx-auto flex h-full max-w-[90rem] items-center justify-between gap-4 px-4 sm:px-6">
+		<div class="flex items-center gap-2.5 min-w-0">
+			{showMenuButton && (
+				<button
+					type="button"
+					id="mobile-menu-toggle"
+					aria-label="Toggle documentation navigation"
+					aria-expanded="false"
+					class="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+				>
+					<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<path d="M4 6h16M4 12h16M4 18h16"></path>
+					</svg>
+				</button>
+			)}
+
+			<a href="/" class="inline-flex items-center gap-2.5 text-zinc-950 dark:text-zinc-100 hover:opacity-90 transition-opacity min-w-0">
+				<img src="/logo.svg" alt="" class="w-7 h-7 shrink-0 dark:brightness-0 dark:invert" />
+				<span class="font-semibold text-[15px] tracking-[-0.02em]">Tagline</span>
+				<span class="hidden sm:inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+					2.0.0
+				</span>
+			</a>
+		</div>
+
+		<div class="flex items-center gap-2 shrink-0">
+			<pagefind-modal-trigger placeholder="Search docs..." class="shrink-0"></pagefind-modal-trigger>
+
+			{showDocsLink ? (
+				<a
+					href="http://localhost:4322/docs/getting-started/"
+					aria-label="Read the documentation"
+					class="inline-flex h-8 items-center gap-1.5 px-1 text-sm text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors"
+				>
+					<span>Docs</span>
+					<svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+						<path d="M3.5 10h13m-5-5 5 5-5 5" />
+					</svg>
+				</a>
+			) : (
+				<a
+					href="https://github.com/allegro/axion-release-plugin"
+					aria-label="GitHub repository"
+					class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors"
+				>
+					<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+						<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
+					</svg>
+				</a>
+			)}
+
+		</div>
+	</div>
+</header>
