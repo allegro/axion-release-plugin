@@ -3,6 +3,7 @@ package pl.allegro.tech.build.execution.ci.github
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import org.gradle.api.GradleException
 import pl.allegro.tech.build.execution.ApiAccess
 import pl.allegro.tech.build.execution.EnvironmentField
 import pl.allegro.tech.build.execution.EnvironmentVariables
@@ -10,10 +11,14 @@ import pl.allegro.tech.build.execution.ExecutionContext
 import pl.allegro.tech.build.execution.HeaderCredential
 import pl.allegro.tech.build.execution.ProviderUnavailableException
 import pl.allegro.tech.build.execution.ci.ExecutionContextResolver
+import pl.allegro.tech.build.execution.ci.ProviderReleaseClient
+import pl.allegro.tech.build.execution.ci.ProviderReleaseSpec
 import pl.allegro.tech.build.execution.ci.TagApiSpec
 import pl.allegro.tech.build.execution.ci.selectCiTags
 import pl.allegro.tech.build.execution.ci.EventTrigger
 import pl.allegro.tech.build.extension.TagLookup
+import pl.allegro.tech.build.releasing.ReleaseRequest
+import pl.allegro.tech.build.releasing.SecretRedactor
 import pl.allegro.tech.build.repository.RepositoryMetadata
 import pl.allegro.tech.build.repository.Tags
 
@@ -26,8 +31,30 @@ internal data class GitHubContext(
     val credential: HeaderCredential?,
 ) : ExecutionContext.Ci {
 
-    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags =
-        selectCiTags(SPEC, "event tag", prefix, tagLookup, offline, ::apiAccess)
+    override fun selectTags(prefix: String, oldPrefix: String?, tagLookup: TagLookup, offline: Boolean): Tags =
+        selectCiTags(SPEC, "event tag", prefix, oldPrefix, tagLookup, offline, ::apiAccess)
+
+    override fun createRelease(request: ReleaseRequest) {
+        val repo = repository?.takeIf(::isOwnerAndRepo)
+            ?: throw GradleException("Cannot create GitHub release: GITHUB_REPOSITORY ('owner/repo') is required")
+        val cred = credential
+            ?: throw GradleException("Cannot create GitHub release: GH_TOKEN or GITHUB_TOKEN with 'contents: write' permission is required")
+        val redactor = SecretRedactor(listOf(cred.value, cred.value.substringAfter(' ', "")))
+        val endpoint = try {
+            URI.create("${apiUrl.trimEnd('/')}/repos/$repo/releases")
+        } catch (failure: IllegalArgumentException) {
+            throw redactor.sanitize(GradleException("Cannot create GitHub release: GitHub API URL is not valid", failure))
+        }
+        val payload = linkedMapOf<String, Any>(
+            "tag_name" to request.tagName,
+            "target_commitish" to request.expectedRevision,
+            "name" to request.tagName,
+            "body" to request.message,
+            "draft" to false,
+            "prerelease" to request.isPrerelease,
+        )
+        ProviderReleaseClient(endpoint, cred, RELEASE_SPEC).use { it.createRelease(request, payload) }
+    }
 
     fun apiAccess(): ApiAccess {
         val repository = repository
@@ -44,6 +71,11 @@ internal data class GitHubContext(
 
     companion object : ExecutionContextResolver {
         private val SPEC = TagApiSpec("GitHub", "application/vnd.github+json", "per_page", 100, "sha")
+        private val RELEASE_SPEC = ProviderReleaseSpec(
+            providerName = "GitHub",
+            acceptHeader = "application/vnd.github+json",
+            permissionHint = "grant 'contents: write' to GITHUB_TOKEN or provide GH_TOKEN with repository write permissions",
+        )
 
         override val variables: Map<EnvironmentField, List<String>> = mapOf(
             EnvironmentField.CI_HINT to listOf("GITHUB_ACTIONS"),
@@ -89,6 +121,11 @@ internal data class GitHubContext(
             File(path).readText()
         } catch (failure: IOException) {
             throw ProviderUnavailableException("GitHub event payload could not be read", failure)
+        }
+
+        private fun isOwnerAndRepo(value: String): Boolean {
+            val parts = value.split('/')
+            return parts.size == 2 && parts.all(String::isNotBlank)
         }
     }
 }

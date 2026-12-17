@@ -1,11 +1,11 @@
 ---
 name: tagline-gradle-plugin
-description: Set up and configure the Tagline Gradle plugin, resolve project versions from Git tags, or read version details in Gradle builds.
+description: Set up and configure the Tagline Gradle plugin, resolve project versions from Git tags, read version details in Gradle builds, or wire CI and local release workflows.
 ---
 
 # Tagline Gradle plugin
 
-Tagline sets Gradle project versions from Git tags. Use this skill when adding the plugin, adjusting its versioning rules, or consuming its resolved version in build logic.
+Tagline sets Gradle project versions from Git tags and provides a `:release` workflow for CI providers and local Git repositories. Use this skill when adding the plugin, adjusting versioning or release rules, migrating tag prefixes, or consuming resolved version metadata in build logic.
 
 ## Start with the defaults
 

@@ -3,6 +3,7 @@ package pl.allegro.tech.build.execution.ci.gitea
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import org.gradle.api.GradleException
 import pl.allegro.tech.build.execution.ApiAccess
 import pl.allegro.tech.build.execution.EnvironmentField
 import pl.allegro.tech.build.execution.EnvironmentVariables
@@ -11,9 +12,13 @@ import pl.allegro.tech.build.execution.HeaderCredential
 import pl.allegro.tech.build.execution.ProviderUnavailableException
 import pl.allegro.tech.build.execution.ci.EventTrigger
 import pl.allegro.tech.build.execution.ci.ExecutionContextResolver
+import pl.allegro.tech.build.execution.ci.ProviderReleaseClient
+import pl.allegro.tech.build.execution.ci.ProviderReleaseSpec
 import pl.allegro.tech.build.execution.ci.TagApiSpec
 import pl.allegro.tech.build.execution.ci.selectCiTags
 import pl.allegro.tech.build.extension.TagLookup
+import pl.allegro.tech.build.releasing.ReleaseRequest
+import pl.allegro.tech.build.releasing.SecretRedactor
 import pl.allegro.tech.build.repository.RepositoryMetadata
 import pl.allegro.tech.build.repository.Tags
 
@@ -30,8 +35,32 @@ internal data class GiteaContext(
     val credential: HeaderCredential?,
 ) : ExecutionContext.Ci {
 
-    override fun selectTags(prefix: String, tagLookup: TagLookup, offline: Boolean): Tags =
-        selectCiTags(SPEC, "event tag", prefix, tagLookup, offline, ::apiAccess)
+    override fun selectTags(prefix: String, oldPrefix: String?, tagLookup: TagLookup, offline: Boolean): Tags =
+        selectCiTags(SPEC, "event tag", prefix, oldPrefix, tagLookup, offline, ::apiAccess)
+
+    override fun createRelease(request: ReleaseRequest) {
+        val repo = repository?.takeIf(::isOwnerAndRepo)
+            ?: throw GradleException("Cannot create Gitea release: GITHUB_REPOSITORY ('owner/repo') is required")
+        val baseApiUrl = apiUrl?.takeIf(String::isNotBlank)
+            ?: throw GradleException("Cannot create Gitea release: GITHUB_API_URL is required")
+        val cred = credential
+            ?: throw GradleException("Cannot create Gitea release: GITEA_TOKEN or GITHUB_TOKEN with repository write access is required")
+        val redactor = SecretRedactor(listOf(cred.value, cred.value.substringAfter(' ', "")))
+        val endpoint = try {
+            URI.create("${baseApiUrl.trimEnd('/')}/repos/$repo/releases")
+        } catch (failure: IllegalArgumentException) {
+            throw redactor.sanitize(GradleException("Cannot create Gitea release: Gitea API URL is not valid", failure))
+        }
+        val payload = linkedMapOf<String, Any>(
+            "tag_name" to request.tagName,
+            "target_commitish" to request.expectedRevision,
+            "name" to request.tagName,
+            "body" to request.message,
+            "draft" to false,
+            "prerelease" to request.isPrerelease,
+        )
+        ProviderReleaseClient(endpoint, cred, RELEASE_SPEC).use { it.createRelease(request, payload) }
+    }
 
     private fun apiAccess(): ApiAccess {
         val repository = repository ?: throw ProviderUnavailableException("Gitea branch builds require GITHUB_REPOSITORY")
@@ -47,6 +76,11 @@ internal data class GiteaContext(
 
     companion object : ExecutionContextResolver {
         private val SPEC = TagApiSpec("Gitea", "application/json", "limit", 50, "sha")
+        private val RELEASE_SPEC = ProviderReleaseSpec(
+            providerName = "Gitea",
+            acceptHeader = "application/json",
+            permissionHint = "provide GITEA_TOKEN or GITHUB_TOKEN with repository write access",
+        )
 
         override val variables: Map<EnvironmentField, List<String>> = mapOf(
             EnvironmentField.CI_HINT to listOf("GITEA_ACTIONS"),
@@ -89,6 +123,11 @@ internal data class GiteaContext(
             File(path).readText()
         } catch (failure: IOException) {
             throw ProviderUnavailableException("Gitea event payload could not be read", failure)
+        }
+
+        private fun isOwnerAndRepo(value: String): Boolean {
+            val parts = value.split('/')
+            return parts.size == 2 && parts.all(String::isNotBlank)
         }
     }
 }

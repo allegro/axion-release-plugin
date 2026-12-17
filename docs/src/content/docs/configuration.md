@@ -160,15 +160,15 @@ Custom version creators must return a non-blank string.
 
 | Backend | Behavior |
 | --- | --- |
-| `Backend.AUTO` *(default)* | Detects CI provider (`Gitea Actions` -> `GitHub Actions` -> `GitLab CI`). If unavailable or a lookup fails, falls back to local Git CLI, then JGit. |
-| `Backend.GIT` | Reads tags from the local checkout using the `git` CLI (falling back to JGit if `git` is not on `PATH`). Never calls CI tag APIs. |
-| `Backend.JGIT` | Reads tags directly from the local checkout using JGit. Never calls CI tag APIs or spawns `git`. |
+| `Backend.AUTO` *(default)* | Detects CI provider (`Gitea Actions` -> `GitHub Actions` -> `GitLab CI`). Reads tags via CI API (falling back to local `git` CLI, then JGit) and publishes `:release` via the CI provider Release REST API (failing fast on CI/HTTP errors). Outside supported CI—or with `-Ptagline.localOnly`—uses local `git` CLI, then JGit. |
+| `Backend.GIT` | Uses the local `git` CLI (falling back to JGit if `git` is not on `PATH`) for both tag lookups and creating/pushing release tags. Never calls CI tag or release APIs. |
+| `Backend.JGIT` | Uses pure-JVM JGit directly against `.git` for both tag lookups and creating/pushing release tags. Never calls CI APIs or spawns `git`. |
 
-> **Explicit local backends on CI**: When `backend` is set to `GIT` or `JGIT` inside a CI environment, Tagline still uses valid CI metadata for `revision`, `branch`, and `defaultBranch` (so detached CI checkouts keep their branch identity), while reading tags exclusively from the local checkout.
+> **Explicit local backends on CI**: When `backend` is set to `GIT` or `JGIT` inside a CI environment, Tagline still uses valid CI metadata for `revision`, `branch`, and `defaultBranch` (so detached CI checkouts preserve their branch identity and `release` policy), while reading and pushing tags exclusively via the local `.git` repository.
 
 ## Releasing Configuration (`releasing`)
 
-The `releasing` block configures how release tags are created when running the `release` task:
+The `releasing` block configures the message used for annotated Git tags and CI provider Release descriptions when running `:release`:
 
 ```kotlin
 releasing {
@@ -182,11 +182,11 @@ releasing {
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| `releasing.annotation.message` | `AnnotationMessage` | `{ _, version, _ -> "Released version $version" }` | Formats the annotated tag message using `(position: Position, version: String, previousVersion: String?)`. |
+| `releasing.annotation.message` | `AnnotationMessage` | `{ _, version, _ -> "Released version $version" }` | Formats release notes and annotated tag messages using `(position: Position, version: String, previousVersion: String?)`, where `previousVersion` is the prior matching tag's SemVer string (or `null` on the first release). |
 
 ## Git Fallback Adapter (`git`)
 
-The `git` block configures authentication, signing, and safety checks when pushing release tags through Git:
+The `git` block configures identity, authentication, signing, and remote safety checks when `:release` creates and pushes annotated Git tags locally (outside supported CI, when `backend` is `Backend.GIT` or `Backend.JGIT`, or when `-Ptagline.localOnly` is set):
 
 ```kotlin
 git {
@@ -204,14 +204,26 @@ git {
 
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
-| `git.email` | `String` | *(unset)* | Committer/tagger email address for created tags. |
-| `git.username` | `String` | *(unset)* | Username for HTTPS Git authentication. |
-| `git.password` | `String` | *(unset)* | Password or token for HTTPS Git authentication. |
-| `git.signing` | `Boolean` | `false` | Enables signing for created tags. |
-| `git.key.path` | `String` | *(unset)* | Path to SSH/signing key file. |
-| `git.key.password` | `String` | *(unset)* | Passphrase for the key file. |
-| `git.requireAheadOfRemote` | `Boolean` | `true` | Prevents releasing if the local branch is behind or diverged from the remote. |
+| `git.email` | `String` | *(unset)* | Tagger email address for annotated tags (falls back to Git `user.email`, `GIT_COMMITTER_EMAIL`, or `GIT_AUTHOR_EMAIL`). |
+| `git.username` | `String` | *(unset)* | Username for HTTPS Git authentication (overridable via `-Ptagline.git.auth.username`). |
+| `git.password` | `String` | *(unset)* | Password or token for HTTPS Git authentication (overridable via `-Ptagline.git.auth.password`). |
+| `git.signing` | `Boolean` | `false` | Signs created tags (`git tag -s`; requires Git CLI). |
+| `git.key.path` | `String` | *(unset)* | Path to an SSH deploy key or GPG/SSH signing key file (requires Git CLI). |
+| `git.key.password` | `String` | *(unset)* | Passphrase for the configured key or signing program. |
+| `git.requireAheadOfRemote` | `Boolean` | `true` | Queries `origin` via `ls-remote` and fails if local `HEAD` is behind or diverged from `refs/heads/<branch>`. |
+
+Before creating a tag locally, Tagline verifies that `.git` exists, local `HEAD` matches the settings-resolved `revision`, and `<tagPrefix><nextVersion>` does not already exist locally or on `origin` (tags are never force-pushed). If pushing `refs/tags/<tag>` to `origin` fails, the newly created local tag is automatically rolled back (deleted).
+
+### `GIT` vs `JGIT` Capabilities
+
+| Capability | Git CLI (`Backend.GIT` / `AUTO` with `git`) | JGit (`Backend.JGIT` / `AUTO` without `git`) |
+| --- | --- | --- |
+| Annotated tags, `git.email`, `requireAheadOfRemote`, push rollback | Supported | Supported |
+| HTTPS authentication (`git.username`/`git.password`, `-Ptagline.git.auth.*`) | Supported (via `GIT_ASKPASS`) | Supported |
+| Tag signing (`git.signing = true`) | Supported (GPG & SSH) | Fails fast with capability error |
+| Custom key file (`git.key.path`) | Supported (with optional `git.key.password`) | Fails fast with capability error |
+| SSH `origin` remotes (`git@...`, `ssh://...`) | Supported | Fails fast with capability error |
 
 ## Provider Blocks (`github`, `gitlab`, `gitea`)
 
-Top-level `github {}`, `gitlab {}`, and `gitea {}` blocks configure provider-specific API and release options when running on GitHub Actions, GitLab CI, or Gitea Actions.
+Top-level `github {}`, `gitlab {}`, and `gitea {}` blocks are reserved zero-config blocks in `settings.gradle.kts`. Provider releases work out of the box using CI environment tokens and `releasing.annotation.message`.

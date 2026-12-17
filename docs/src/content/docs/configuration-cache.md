@@ -5,7 +5,7 @@ group: Integration
 order: 6
 ---
 
-Tagline supports Gradle's Configuration Cache. Gradle reuses the cached configuration when the commit, branch, and selected tags have not changed.
+Tagline supports Gradle's Configuration Cache across both version resolution and `:release`. Gradle reuses the cached configuration when the commit, branch, CLI flags, and selected tags have not changed, and automatically invalidates the cache after `:release` publishes a new provider or local tag.
 
 ## Keeping Custom Tasks Compatible
 

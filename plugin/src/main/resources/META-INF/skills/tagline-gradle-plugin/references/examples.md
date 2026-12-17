@@ -59,6 +59,38 @@ val current = tagline.currentVersion
 
 Capture values during configuration when wiring custom tasks; do not read `project` or the extension from inside task execution actions. Tagline sets the same version on the root project and all subprojects by default.
 
+## Wire `:release` and CI workflows
+
+Hook tasks into `:release` using Gradle's task graph:
+
+```kotlin
+tasks.named("release") {
+    dependsOn("check")
+    finalizedBy("publish")
+}
+```
+
+On GitHub Actions under `Backend.AUTO`, grant `contents: write` (`GITHUB_TOKEN` works for single-workflow `./gradlew release publish`; use a PAT or GitHub App token in `GH_TOKEN` if the new tag/release must trigger downstream workflows):
+
+```yaml
+permissions:
+  contents: write
+
+steps:
+  - uses: actions/checkout@v4
+  - name: Release and publish
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    run: ./gradlew release publish
+```
+
+Migrate from legacy prefixes (e.g. `xyz-1.2.3` -> `v1.2.4` or bare `1.2.3` -> `v1.2.4`) without retagging old commits:
+
+```sh
+./gradlew release -Ptagline.oldPrefix=xyz-
+./gradlew release -Ptagline.oldPrefix=
+```
+
 ## Verify the examples in this repository
 
 From the repository root, the included examples can be run with:

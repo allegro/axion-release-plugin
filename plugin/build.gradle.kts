@@ -1,5 +1,8 @@
 @file:Suppress("UnstableApiUsage")
 
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
+
 plugins {
     `kotlin-dsl`
     `java-library`
@@ -47,6 +50,25 @@ gradlePlugin {
     plugins.create("tagline") {
         id = "pl.allegro.tech.build.tagline"
         implementationClass = "pl.allegro.tech.build.TaglinePlugin"
+    }
+}
+
+tasks.named<Test>("test") {
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", "4")
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("junit.jupiter.execution.timeout.default", "20s")
+    testLogging {
+        events(TestLogEvent.FAILED)
+        exceptionFormat = TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+        showStandardStreams = true
     }
 }
 

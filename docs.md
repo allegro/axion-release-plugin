@@ -36,7 +36,7 @@ With zero configuration, Tagline:
    version `0.1.0`).
 2. Sets `project.version` on the root project and all subprojects before their
    build scripts are evaluated.
-3. Registers the `currentVersion` task on the root project.
+3. Registers the `currentVersion` and `release` tasks on the root project.
 
 Check the resolved version from the command line:
 
@@ -289,21 +289,22 @@ Custom version creators must return a non-blank string.
 
 ### Backends (`Backend`)
 
-| Backend                    | Behavior                                                                                                                                      |
-|----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-| `Backend.AUTO` *(default)* | Detects CI provider (Gitea Actions -> GitHub Actions -> GitLab CI). If unavailable or a lookup fails, falls back to local Git CLI, then JGit. |
-| `Backend.GIT`              | Reads tags from the local checkout using the `git` CLI (falling back to JGit if `git` is not on `PATH`). Never calls CI tag APIs.             |
-| `Backend.JGIT`             | Reads tags directly from the local checkout using JGit. Never calls CI tag APIs or spawns `git`.                                              |
+| Backend                    | Behavior                                                                                                                                                                                                                                                             |
+|----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Backend.AUTO` *(default)* | Detects CI provider (Gitea Actions -> GitHub Actions -> GitLab CI). Reads tags via CI API (falling back to local `git` CLI, then JGit) and publishes `:release` via the CI provider Release REST API (failing fast on CI/HTTP errors). Outside supported CI—or with `-Ptagline.localOnly`—uses local `git` CLI, then JGit. |
+| `Backend.GIT`              | Uses the local `git` CLI (falling back to JGit if `git` is not on `PATH`) for both tag lookups and creating/pushing release tags. Never calls CI tag or release APIs.                                                                                                |
+| `Backend.JGIT`             | Uses pure-JVM JGit directly against `.git` for both tag lookups and creating/pushing release tags. Never calls CI APIs or spawns `git`.                                                                                                                              |
 
 > **Explicit local backends on CI**: When `backend` is set to `GIT` or `JGIT`
 > inside a CI environment, Tagline still uses valid CI metadata for `revision`,
-> `branch`, and `defaultBranch` (so detached CI checkouts keep their branch
-> identity), while reading tags exclusively from the local checkout.
+> `branch`, and `defaultBranch` (so detached CI checkouts preserve their branch
+> identity and `release` policy), while reading and pushing tags exclusively via
+> the local `.git` repository.
 
 ### Releasing Configuration (`releasing`)
 
-The `releasing` block configures how release tags are created when running the
-`release` task:
+The `releasing` block configures the message used for annotated Git tags and CI
+provider Release descriptions when running `:release`:
 
 ```kotlin
 releasing {
@@ -315,14 +316,16 @@ releasing {
 }
 ```
 
-| Property                       | Type                | Default                                            | Description                                                                                                |
-|--------------------------------|---------------------|----------------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `releasing.annotation.message` | `AnnotationMessage` | `{ _, version, _ -> "Released version $version" }` | Formats the annotated tag message using `(position: Position, version: String, previousVersion: String?)`. |
+| Property                       | Type                | Default                                            | Description                                                                                                                                                                  |
+|--------------------------------|---------------------|----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `releasing.annotation.message` | `AnnotationMessage` | `{ _, version, _ -> "Released version $version" }` | Formats release notes and annotated tag messages using `(position: Position, version: String, previousVersion: String?)`, where `previousVersion` is the prior matching tag's SemVer string (or `null` on the first release). |
 
 ### Git Fallback Adapter (`git`)
 
-The `git` block configures authentication, signing, and safety checks when
-pushing release tags through Git:
+The `git` block configures identity, authentication, signing, and remote safety
+checks when `:release` creates and pushes annotated Git tags locally (outside
+supported CI, when `backend` is `Backend.GIT` or `Backend.JGIT`, or when
+`-Ptagline.localOnly` is set):
 
 ```kotlin
 git {
@@ -338,19 +341,35 @@ git {
 }
 ```
 
-| Property                   | Type      | Default   | Description                                                                   |
-|----------------------------|-----------|-----------|-------------------------------------------------------------------------------|
-| `git.email`                | `String`  | *(unset)* | Committer/tagger email address for created tags.                              |
-| `git.username`             | `String`  | *(unset)* | Username for HTTPS Git authentication.                                        |
-| `git.password`             | `String`  | *(unset)* | Password or token for HTTPS Git authentication.                               |
-| `git.signing`              | `Boolean` | `false`   | Enables signing for created tags.                                             |
-| `git.key.path`             | `String`  | *(unset)* | Path to SSH/signing key file.                                                 |
-| `git.key.password`         | `String`  | *(unset)* | Passphrase for the key file.                                                  |
-| `git.requireAheadOfRemote` | `Boolean` | `true`    | Prevents releasing if the local branch is behind or diverged from the remote. |
+| Property                   | Type      | Default   | Description                                                                                                           |
+|----------------------------|-----------|-----------|-----------------------------------------------------------------------------------------------------------------------|
+| `git.email`                | `String`  | *(unset)* | Tagger email address for annotated tags (falls back to Git `user.email`, `GIT_COMMITTER_EMAIL`, or `GIT_AUTHOR_EMAIL`). |
+| `git.username`             | `String`  | *(unset)* | Username for HTTPS Git authentication (overridable via `-Ptagline.git.auth.username`).                                |
+| `git.password`             | `String`  | *(unset)* | Password or token for HTTPS Git authentication (overridable via `-Ptagline.git.auth.password`).                       |
+| `git.signing`              | `Boolean` | `false`   | Signs created tags (`git tag -s`; requires Git CLI).                                                                  |
+| `git.key.path`             | `String`  | *(unset)* | Path to an SSH deploy key or GPG/SSH signing key file (requires Git CLI).                                             |
+| `git.key.password`         | `String`  | *(unset)* | Passphrase for the configured key or signing program.                                                                 |
+| `git.requireAheadOfRemote` | `Boolean` | `true`    | Queries `origin` via `ls-remote` and fails if local `HEAD` is behind or diverged from `refs/heads/<branch>`.          |
+
+Before creating a tag locally, Tagline verifies that `.git` exists, local `HEAD`
+matches the settings-resolved `revision`, and `<tagPrefix><nextVersion>` does
+not already exist locally or on `origin` (tags are never force-pushed). If
+pushing `refs/tags/<tag>` to `origin` fails, the newly created local tag is
+automatically rolled back (deleted).
+
+#### `GIT` vs `JGIT` Capabilities
+
+| Capability | Git CLI (`Backend.GIT` / `AUTO` with `git`) | JGit (`Backend.JGIT` / `AUTO` without `git`) |
+| --- | --- | --- |
+| Annotated tags, `git.email`, `requireAheadOfRemote`, push rollback | Supported | Supported |
+| HTTPS authentication (`git.username`/`git.password`, `-Ptagline.git.auth.*`) | Supported (via `GIT_ASKPASS`) | Supported |
+| Tag signing (`git.signing = true`) | Supported (GPG & SSH) | Fails fast with capability error |
+| Custom key file (`git.key.path`) | Supported (with optional `git.key.password`) | Fails fast with capability error |
+| SSH `origin` remotes (`git@...`, `ssh://...`) | Supported | Fails fast with capability error |
 
 ### Provider Blocks (`github`, `gitlab`, `gitea`)
 
-Top-level `github {}`, `gitlab {}`, and `gitea {}` blocks configure provider-specific API and release options.
+Top-level `github {}`, `gitlab {}`, and `gitea {}` blocks are reserved zero-config blocks in `settings.gradle.kts`. Provider releases work out of the box using CI environment tokens and `releasing.annotation.message`.
 
 ---
 
@@ -432,7 +451,13 @@ tasks.register<WriteProperties>("versionDetails") {
 | Task              | Description                                                                                                                                      |
 |-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
 | `:currentVersion` | Registered on the root project (group `versioning`). Prints `currentVersion` to stdout. Use `./gradlew -q currentVersion` for scriptable output. |
-| `:release`        | Creates and pushes the release tag for `nextVersion` on branches where `release = true`.                                                         |
+| `:release`        | Registered on the root project (group `versioning`). Validates release eligibility and publishes `<tagPrefix><nextVersion>`—creating a provider Release via REST API on GitHub Actions, GitLab CI, and Gitea Actions under `Backend.AUTO`, or creating and pushing an annotated Git tag to `origin` locally. |
+
+Before any API request or Git mutation, `:release` enforces three preflight checks:
+
+1. **Branch policy**: `release` must be `true` on the resolved branch (`true` by default on `default`; `false` on feature branches, detached `HEAD`, and tag/release CI events unless configured).
+2. **Already-tagged commit protection**: Fails if the built commit already has an exact matching release tag (`versionInfo.releaseTag != null`), unless `-Ptagline.forceVersion=<semver>` targets a distinct tag.
+3. **Offline guard**: Rejects `--offline` unless `-Ptagline.localOnly` or `-Ptagline.dryRun` is enabled.
 
 #### Hooking Into `release`
 
@@ -458,14 +483,38 @@ tasks {
 
 ### Command-Line Properties & Environment Variables
 
-| Flag / Env Var                                                | Example                               | Description                                                                                     |
-|---------------------------------------------------------------|---------------------------------------|-------------------------------------------------------------------------------------------------|
-| `-Ptagline.initialVersion=<semver>`                           | `-Ptagline.initialVersion=0.0.1`      | Overrides `initialVersion` from the DSL. Must be valid SemVer (validated even when tags exist). |
-| `-Ptagline.oldPrefix=<prefix>` / `TAGLINE_OLD_PREFIX`         | `-Ptagline.oldPrefix=v`               | Legacy tag prefix to read during prefix migrations.                                             |
-| `-Ptagline.forceVersion=<semver>`                             | `-Ptagline.forceVersion=1.0.0-beta.1` | Forces a specific release version (e.g. prereleases or manual major bumps).                     |
-| `-Ptagline.dryRun`                                            | `-Ptagline.dryRun`                    | Simulates a release without creating or pushing tags.                                           |
-| `-Ptagline.localOnly`                                         | `-Ptagline.localOnly`                 | Creates the release tag locally without pushing to the remote.                                  |
-| `-Ptagline.git.auth.username` / `-Ptagline.git.auth.password` | `-Ptagline.git.auth.username=bot`     | Overrides Git credentials for release operations from the command line.                         |
+| Flag / Env Var                                                | Example                               | Description                                                                                                                                                                                                                              |
+|---------------------------------------------------------------|---------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `-Ptagline.initialVersion=<semver>`                           | `-Ptagline.initialVersion=0.0.1`      | Overrides `initialVersion` from the DSL. Must be valid SemVer (validated even when tags exist).                                                                                                                                          |
+| `-Ptagline.oldPrefix=<prefix>` / `TAGLINE_OLD_PREFIX`         | `-Ptagline.oldPrefix=xyz-`            | Matches existing tags starting with either `tagPrefix` or `oldPrefix` across CI and local backends (`-P` overrides `TAGLINE_OLD_PREFIX`; `tagPrefix` wins SemVer ties; new tags always use `tagPrefix`). Use an empty value (`-Ptagline.oldPrefix=` or `TAGLINE_OLD_PREFIX=""`) for bare SemVer tags. |
+| `-Ptagline.forceVersion=<semver>`                             | `-Ptagline.forceVersion=2.0.0-rc.1`   | Forces the candidate and target release SemVer (without tag prefix), updating `project.version`, `tagline.currentVersion`, and `tagline.nextVersion` for prereleases, manual bumps, or exact-tag promotions.                             |
+| `-Ptagline.dryRun` (`[=true\|false]`)                         | `-Ptagline.dryRun`                    | Runs preflight and target validation (CI credentials/endpoint check, or local repository and `ls-remote` safety checks when online) and logs the planned release without creating releases or pushing tags.                              |
+| `-Ptagline.localOnly` (`[=true\|false]`)                      | `-Ptagline.localOnly`                 | Forces local Git/JGit annotated tag creation without calling CI Release APIs or pushing to `origin`.                                                                                                                                     |
+| `-Ptagline.git.auth.username` / `-Ptagline.git.auth.password` | `-Ptagline.git.auth.username=bot`     | Overrides `git.username` / `git.password` for local HTTPS Git operations from the command line (redacted from logs and error messages).                                                                                                  |
+
+#### Prefix Migration & Forced Version Examples
+
+Migrate from a legacy prefix (for example `xyz-1.2.3` -> `v1.2.4`) or bare SemVer tags (`1.2.3` -> `v1.2.4`) without retagging old commits:
+
+```sh
+# Read historical 'xyz-*' tags and publish 'v1.2.4' (subsequent builds no longer need oldPrefix)
+./gradlew release -Ptagline.oldPrefix=xyz-
+TAGLINE_OLD_PREFIX=xyz- ./gradlew release
+
+# Read bare SemVer tags ('1.2.3') and publish 'v1.2.4'
+./gradlew release -Ptagline.oldPrefix=
+TAGLINE_OLD_PREFIX="" ./gradlew release
+```
+
+Cut a prerelease and later promote that same tagged commit to a final release:
+
+```sh
+# Publishes v2.0.0-rc.1 (sets prerelease=true on GitHub/Gitea and builds artifacts as 2.0.0-rc.1)
+./gradlew release publish -Ptagline.forceVersion=2.0.0-rc.1
+
+# Promotes the v2.0.0-rc.1 commit to v2.0.0 (sets prerelease=false and builds artifacts as 2.0.0)
+./gradlew release publish -Ptagline.forceVersion=2.0.0
+```
 
 ---
 
@@ -475,51 +524,55 @@ When `backend = Backend.AUTO`, Tagline checks CI markers in order: **Gitea
 Actions -> GitHub Actions -> GitLab CI** (Gitea Actions is checked first because
 it also sets `GITHUB_ACTIONS=true`).
 
+### Releasing on CI (`:release`)
+
+Under `Backend.AUTO` (when `-Ptagline.localOnly` is not set), running `./gradlew release` on a detected CI provider creates a **provider Release** via REST API pinned to the settings-resolved commit SHA:
+
+- **Atomic server-side tag & Release**: The provider creates both the `<tagPrefix><nextVersion>` tag at the built commit (`target_commitish` on GitHub and Gitea; `ref` on GitLab) and the Release entry—even on shallow or `.git`-less checkouts.
+- **Release notes & prereleases**: Uses `releasing.annotation.message` (`body` on GitHub and Gitea; both `description` and `tag_message` on GitLab so the auto-created tag is annotated), sets `draft = false`, and sets `prerelease = true` on GitHub and Gitea when the target SemVer has a prerelease identifier (e.g. `2.0.0-rc.1`).
+- **Strict fail-fast policy**: Unlike tag reads, `:release` under `Backend.AUTO` never silently falls back to local `git push` on GitHub Actions, GitLab CI, or Gitea Actions. Missing CI credentials/coordinates, malformed CI event payloads, or HTTP errors (`401`/`403` permissions, `409`/`422` existing tag/release or invalid commit) fail the build immediately with secrets redacted.
+
+To push Git tags directly instead of calling provider Release APIs on CI, set `backend = Backend.GIT` or `Backend.JGIT` (or pass `-Ptagline.localOnly` to tag locally without pushing).
+
 ### GitHub Actions
 
-- **Events**: Tag pushes and published releases use the event's tag. Branch pushes and manual runs look up repository tags.
-- **Token**: Set `GITHUB_TOKEN` or `GH_TOKEN` for private repositories or rate-limited API access.
-- **Permissions**: Expose `GITHUB_TOKEN` (or `GH_TOKEN`) to the Gradle step and
-  grant `contents: read` for private repositories:
+- **Events**: Tag pushes and published releases use the event's tag. Branch pushes and manual runs (`workflow_dispatch`) look up repository tags.
+- **Tokens**: Reads `GH_TOKEN` first, falling back to `GITHUB_TOKEN`.
+- **Permissions**: Expose `GITHUB_TOKEN` (or `GH_TOKEN`) to the Gradle step, granting `contents: read` for private repository tag lookups and **`contents: write`** to run `./gradlew release` (`POST /repos/{owner}/{repo}/releases`):
 
 ```yaml
 permissions:
-  contents: read
+  contents: write # use 'contents: read' on non-release workflows
 
 steps:
   - uses: actions/checkout@v4
-  - name: Build
+  - name: Release and publish
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    run: ./gradlew build
+    run: ./gradlew release publish
 ```
+
+> **Downstream workflow triggers (`GITHUB_TOKEN` vs `GH_TOKEN`)**: GitHub prevents releases and tags created with the default `GITHUB_TOKEN` from triggering downstream `on: release` or `on: push` (tags) workflows. Running `./gradlew release publish` inside a single workflow works with `GITHUB_TOKEN` (`contents: write`). If creating a release must trigger separate workflows, pass a Personal Access Token (PAT) or GitHub App installation token in `GH_TOKEN`.
 
 ### GitLab CI
 
-- **Events**: Tag pipelines use `CI_COMMIT_TAG`. Branch pushes and manual pipelines look up repository tags; other pipeline sources use local Git.
-- **Token**: Uses `CI_JOB_TOKEN` by default; set `GITLAB_TOKEN` to use a personal or project token instead.
+- **Events**: Tag pipelines use `CI_COMMIT_TAG`. Branch pushes and manual/web/schedule/API pipelines look up repository tags; other pipeline sources (such as `merge_request_event`) fall back to local Git for reads and are rejected by `:release` under `Backend.AUTO`.
+- **Tokens & Release Permissions**: Reads `GITLAB_TOKEN` (`PRIVATE-TOKEN`) first, falling back to `CI_JOB_TOKEN` (`JOB-TOKEN`). `:release` posts to `POST /projects/{id}/releases` with `tag_name`, `ref`, `tag_message`, and `description`. Because `CI_JOB_TOKEN` often lacks release write access (`401`/`403`) depending on GitLab version and project settings, provide a project, group, or personal access token with `api` / repository write permissions via `GITLAB_TOKEN` on release pipelines.
 
 ### Gitea Actions
 
 - **Events**: Tag pushes and published releases use the event's tag. Branch pushes and manual runs look up repository tags.
-- **Token**: Set `GITEA_TOKEN` or `GITHUB_TOKEN` for private repositories.
+- **Tokens & Release Permissions**: Reads `GITEA_TOKEN` first, falling back to `GITHUB_TOKEN`. Grant repository read access for private tag lookups and repository write access to run `./gradlew release` (`POST /repos/{owner}/{repo}/releases`).
 
 ### Fallback and Offline Mode
 
-Any unavailable CI operation automatically falls back to local Git (Git CLI,
-then JGit), including:
-
-- Unsupported CI events or lookup strategies
-- Missing CI credentials or metadata, API errors, or Gradle offline mode (`--offline`)
-
-Tag and release events can resolve offline because they provide the tag directly. Branch builds need an API lookup or local Git.
-
-- An empty tag list uses `initialVersion`.
-- Local fallback does not fetch missing tags or history. Fetch them in advance if your checkout is shallow.
-- Use `./gradlew --info` to see why Tagline fell back; credentials are not logged.
+- **Version resolution (reads)**: Any unavailable CI tag lookup automatically falls back to local Git (`git` CLI, then JGit), including unsupported CI events, `HIGHEST_REACHABLE` / `NEAREST_REACHABLE` strategies, missing CI credentials or metadata, API errors, or Gradle `--offline` mode. If tag lookup falls back locally (for example, `HIGHEST_REACHABLE` on a full-history checkout) while the CI context itself is valid, `:release` under `Backend.AUTO` still publishes the provider Release via REST API.
+- **Tag and release events**: Resolve offline without `.git` because the event provides the tag directly. Branch builds require either a CI API lookup or a local `.git` repository.
+- **Releasing offline**: `:release` rejects `--offline` unless `-Ptagline.localOnly` or `-Ptagline.dryRun` is enabled.
+- **Shallow checkouts & diagnostics**: Local fallback does not fetch missing tags or history—fetch them in advance (`fetch-depth: 0`) when using reachable strategies or local release checks. An empty tag list resolves `initialVersion`. Run `./gradlew --info` to inspect fallback reasons; credentials and tokens are redacted from all logs and error messages.
 
 ---
 
 ## Configuration Cache
 
-Gradle reuses the cached configuration when the commit, branch, and selected tags have not changed. For custom tasks, read version values during configuration rather than inside `doFirst` or `doLast`.
+Gradle reuses the cached configuration across both version resolution and `:release` when the commit, branch, CLI flags, and selected tags have not changed, and automatically invalidates the cache after `:release` publishes a new provider or local tag. For custom tasks, read version values during configuration rather than inside `doFirst` or `doLast`.

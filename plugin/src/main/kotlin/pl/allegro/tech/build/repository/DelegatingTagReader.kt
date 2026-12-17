@@ -10,10 +10,10 @@ internal class DelegatingTagReader(
 ) : TagReader {
     private val local: TagReader by lazy(fallback)
 
-    override fun resolveTags(prefix: String, tagLookup: TagLookup): Tags = try {
-        preferred.resolveTags(prefix, tagLookup)
+    override fun resolveTags(prefix: String, oldPrefix: String?, tagLookup: TagLookup): Tags = try {
+        preferred.resolveTags(prefix, oldPrefix, tagLookup)
     } catch (failure: ProviderUnavailableException) {
         reportFallback(failure)
-        LocalFallback.preservingFailure(failure) { local.resolveTags(prefix, tagLookup) }
+        LocalFallback.preservingFailure(failure) { local.resolveTags(prefix, oldPrefix, tagLookup) }
     }
 }

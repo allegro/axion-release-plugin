@@ -68,7 +68,13 @@ tasks.register<WriteProperties>("versionDetails") {
 | Task | Description |
 | --- | --- |
 | `:currentVersion` | Registered on the root project (group `versioning`). Prints `currentVersion` to stdout. Use `./gradlew -q currentVersion` for scriptable output. |
-| `:release` | Registered on the root project (group `versioning`). Creates and pushes the release tag for `nextVersion` on branches where `release = true`. |
+| `:release` | Registered on the root project (group `versioning`). Validates release eligibility and publishes `<tagPrefix><nextVersion>`—creating a provider Release via REST API on GitHub Actions, GitLab CI, and Gitea Actions under `Backend.AUTO`, or creating and pushing an annotated Git tag to `origin` locally. |
+
+Before any API request or Git mutation, `:release` enforces three preflight checks:
+
+1. **Branch policy**: `release` must be `true` on the resolved branch (`true` by default on `default`; `false` on feature branches, detached `HEAD`, and tag/release CI events unless configured).
+2. **Already-tagged commit protection**: Fails if the built commit already has an exact matching release tag (`versionInfo.releaseTag != null`), unless `-Ptagline.forceVersion=<semver>` targets a distinct tag.
+3. **Offline guard**: Rejects `--offline` unless `-Ptagline.localOnly` or `-Ptagline.dryRun` is enabled.
 
 ### Hooking Into `release`
 
@@ -96,8 +102,32 @@ tasks {
 | Flag / Env Var | Example | Description |
 | --- | --- | --- |
 | `-Ptagline.initialVersion=<semver>` | `-Ptagline.initialVersion=0.0.1` | Overrides `initialVersion` from the DSL. Must be valid SemVer (validated even when tags exist). |
-| `-Ptagline.oldPrefix=<prefix>` / `TAGLINE_OLD_PREFIX` | `-Ptagline.oldPrefix=v` | Legacy tag prefix to read during prefix migrations. |
-| `-Ptagline.forceVersion=<semver>` | `-Ptagline.forceVersion=1.0.0-beta.1` | Forces a specific release version (e.g. prereleases or manual major bumps). |
-| `-Ptagline.dryRun` | `-Ptagline.dryRun` | Simulates a release without creating or pushing tags. |
-| `-Ptagline.localOnly` | `-Ptagline.localOnly` | Creates the release tag locally without pushing to the remote. |
-| `-Ptagline.git.auth.username` / `-Ptagline.git.auth.password` | `-Ptagline.git.auth.username=bot` | Overrides Git credentials for release operations from the command line. |
+| `-Ptagline.oldPrefix=<prefix>` / `TAGLINE_OLD_PREFIX` | `-Ptagline.oldPrefix=xyz-` | Matches existing tags starting with either `tagPrefix` or `oldPrefix` across CI and local backends (`-P` overrides `TAGLINE_OLD_PREFIX`; `tagPrefix` wins SemVer ties; new tags always use `tagPrefix`). Use an empty value (`-Ptagline.oldPrefix=` or `TAGLINE_OLD_PREFIX=""`) for bare SemVer tags. |
+| `-Ptagline.forceVersion=<semver>` | `-Ptagline.forceVersion=2.0.0-rc.1` | Forces the candidate and target release SemVer (without tag prefix), updating `project.version`, `tagline.currentVersion`, and `tagline.nextVersion` for prereleases, manual bumps, or exact-tag promotions. |
+| `-Ptagline.dryRun` (`[=true\|false]`) | `-Ptagline.dryRun` | Runs preflight and target validation (CI credentials/endpoint check, or local repository and `ls-remote` safety checks when online) and logs the planned release without creating releases or pushing tags. |
+| `-Ptagline.localOnly` (`[=true\|false]`) | `-Ptagline.localOnly` | Forces local Git/JGit annotated tag creation without calling CI Release APIs or pushing to `origin`. |
+| `-Ptagline.git.auth.username` / `-Ptagline.git.auth.password` | `-Ptagline.git.auth.username=bot` | Overrides `git.username` / `git.password` for local HTTPS Git operations from the command line (redacted from logs and error messages). |
+
+### Prefix Migration & Forced Version Examples
+
+Migrate from a legacy prefix (for example `xyz-1.2.3` -> `v1.2.4`) or bare SemVer tags (`1.2.3` -> `v1.2.4`) without retagging old commits:
+
+```sh
+# Read historical 'xyz-*' tags and publish 'v1.2.4' (subsequent builds no longer need oldPrefix)
+./gradlew release -Ptagline.oldPrefix=xyz-
+TAGLINE_OLD_PREFIX=xyz- ./gradlew release
+
+# Read bare SemVer tags ('1.2.3') and publish 'v1.2.4'
+./gradlew release -Ptagline.oldPrefix=
+TAGLINE_OLD_PREFIX="" ./gradlew release
+```
+
+Cut a prerelease and later promote that same tagged commit to a final release:
+
+```sh
+# Publishes v2.0.0-rc.1 (sets prerelease=true on GitHub/Gitea and builds artifacts as 2.0.0-rc.1)
+./gradlew release publish -Ptagline.forceVersion=2.0.0-rc.1
+
+# Promotes the v2.0.0-rc.1 commit to v2.0.0 (sets prerelease=false and builds artifacts as 2.0.0)
+./gradlew release publish -Ptagline.forceVersion=2.0.0
+```

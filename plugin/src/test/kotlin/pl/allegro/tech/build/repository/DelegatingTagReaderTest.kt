@@ -16,7 +16,7 @@ class DelegatingTagReaderTest {
     fun `successful empty lookup stays authoritative and does not create local reader`() {
         val empty = Tags(null, null)
         val reader = DelegatingTagReader(
-            preferred = TagReader { _, _ -> empty },
+            preferred = TagReader { _, _, _ -> empty },
             fallback = { error("An empty API response must not trigger fallback") },
             reportFallback = { error("No fallback should be reported") },
         )
@@ -25,19 +25,23 @@ class DelegatingTagReaderTest {
 
     @Test
     fun `provider refusal reports its reason and uses the local reader`() {
-        val localTags = Tags(null, "v1.2.3")
+        val localTags = Tags(null, "xyz-1.2.3")
         for (reason in listOf("Reachable history is unavailable", "Offline mode prevents CI tag API lookup")) {
             val reported = mutableListOf<String?>()
             val reader = DelegatingTagReader(
-                preferred = TagReader { _, _ -> throw ProviderUnavailableException(reason) },
-                fallback = { TagReader { prefix, lookup ->
+                preferred = TagReader { _, oldPrefix, _ ->
+                    assertEquals("xyz-", oldPrefix)
+                    throw ProviderUnavailableException(reason)
+                },
+                fallback = { TagReader { prefix, oldPrefix, lookup ->
                     assertEquals("v", prefix)
+                    assertEquals("xyz-", oldPrefix)
                     assertEquals(TagLookup.HIGHEST_REACHABLE, lookup)
                     localTags
                 } },
                 reportFallback = { reported.add(it.message) },
             )
-            assertEquals(localTags, reader.resolveTags("v", TagLookup.HIGHEST_REACHABLE))
+            assertEquals(localTags, reader.resolveTags("v", "xyz-", TagLookup.HIGHEST_REACHABLE))
             assertEquals<List<String?>>(listOf(reason), reported)
         }
     }
@@ -45,7 +49,7 @@ class DelegatingTagReaderTest {
     @Test
     fun `validation errors do not trigger fallback`() {
         val reader = DelegatingTagReader(
-            preferred = TagReader { prefix, _ ->
+            preferred = TagReader { prefix, _, _ ->
                 require(prefix == "v") { "Invalid event tag prefix" }
                 Tags("v1.2.3", "v1.2.3")
             },
@@ -62,10 +66,10 @@ class DelegatingTagReaderTest {
         for ((index, localFailure) in localFailures.withIndex()) {
             val reported = mutableListOf<ProviderUnavailableException>()
             val reader = DelegatingTagReader(
-                preferred = TagReader { _, _ -> throw providerFailure },
+                preferred = TagReader { _, _, _ -> throw providerFailure },
                 fallback = {
                     if (index == 0) throw localFailure
-                    TagReader { _, _ -> throw localFailure }
+                    TagReader { _, _, _ -> throw localFailure }
                 },
                 reportFallback = reported::add,
             )
