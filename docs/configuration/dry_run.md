@@ -9,7 +9,7 @@ only.
 
 In dry-run mode, no changes are made to repository. `axion-release`
 still interacts with repository to read things, but all write operations
-are mocked and printed out to indicated what *would* happen. To use dry
+are mocked and printed out to indicate what *would* happen. To use dry
 run mode:
 
     #./gradlew release -Prelease.dryRun
@@ -27,7 +27,7 @@ run mode:
 ## Local only
 
 In local only mode any actions that interact with remote are skipped.
-Local only mode can be switch on either using command line flag:
+Local only mode can be switched on either using command line flag:
 
     ./gradlew release -Prelease.localOnly
 

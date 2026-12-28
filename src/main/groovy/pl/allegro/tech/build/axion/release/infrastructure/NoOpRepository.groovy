@@ -40,7 +40,7 @@ class NoOpRepository implements ScmRepository {
 
     @Override
     void commit(List patterns, String message) {
-        log("commiting files matching $patterns with message: $message")
+        log("committing files matching $patterns with message: $message")
     }
 
     @Override

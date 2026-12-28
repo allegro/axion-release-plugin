@@ -11,7 +11,7 @@ class TagMessageCreatorTest extends Specification {
     static final TagProperties.MessageCreator DEFAULT_MESSAGE_CREATOR = TagMessageCreator.DEFAULT.messageCreator
     static final ScmPosition MAIN = scmPosition('main')
 
-    def "default message creator should return empty messsage"() {
+    def "default message creator should return empty message"() {
         given:
         String version = '1.0.0'
         String previousVersion = '0.1.0'

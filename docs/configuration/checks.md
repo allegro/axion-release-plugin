@@ -22,7 +22,7 @@ current release build:
 This check seeks staged, but uncommitted changes in repository. It will
 stop the build if they are found. Since in some corner cases `JGit`
 behaves different from shell `git`, this task will print all staged and
-unstaged changes as seen by plugin on failure:
+unstaged changes as seen by the plugin on failure:
 
     ./gradlew release
     :verifyRelease

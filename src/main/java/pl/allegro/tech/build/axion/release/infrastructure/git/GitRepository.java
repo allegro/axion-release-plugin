@@ -110,7 +110,7 @@ public class GitRepository implements ScmRepository {
      * As a result, any fetched tags will not be visible via GitRepository tag listing methods
      * because they do commit-tree walk, not tag listing.
      * <p>
-     * This method is only useful if you have bare repo on CI systems, where merge is not neccessary, because newest
+     * This method is only useful if you have bare repo on CI systems, where merge is not necessary, because newest
      * version of content has already been fetched.
      */
     @Override

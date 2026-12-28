@@ -94,7 +94,7 @@ class VersionResolverMonoRepoTest extends RepositoryBasedTest {
         !version.snapshot
     }
 
-    def "Commits outside subDir shouldnt affect version"() {
+    def "Commits outside subDir shouldn't affect version"() {
         given:
         VersionProperties versionRules = versionProperties().build()
         commitPrimaryDir("1")
