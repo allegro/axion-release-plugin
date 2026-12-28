@@ -4,7 +4,7 @@
 adding some custom features. However, CI build plans need to be
 configured in certain way. Below are guides for tested CI servers.
 
-CI servers is treated as *trusted* environment, thus there is no harm in
+CI servers are treated as a *trusted* environment, thus there is no harm in
 disabling checks that need to interact with git (like uncommitted files
 check or ahead of remote check).
 
@@ -27,7 +27,7 @@ This behavior is experimental and has been tested on the following CI servers:
 
 ## GitHub Actions
 
-`axion-release` has dedicated support for GitHub Actions and you don't need any custom configs to make it working.
+`axion-release` has dedicated support for GitHub Actions and you don't need any custom configs to make it work.
 
 ### GitHub outputs
 
@@ -124,8 +124,8 @@ commit is ahead of remote.
 
 ## Bitbucket Pipelines
 
-Bitbucket Pipelines allow to commit to repository without any configuration.
-However, it requires git client to use local proxy. It can be configured by passing following parameters:
+Bitbucket Pipelines allow committing to repository without any configuration.
+However, it requires git client to use local proxy. It can be configured by passing the following parameters:
 
     ./gradlew release -Dhttp.proxyHost=localhost -Dhttp.proxyPort=29418
 

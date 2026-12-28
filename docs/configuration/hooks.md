@@ -10,7 +10,7 @@ either before (*pre*) or after (*post*) the release:
         }
     }
 
-Implementing action for common tasks would be a waste, this is why
+Implementing actions for common tasks would be a waste, this is why
 `axion-release` comes bundled with two predefined actions. If you come
 up with some useful implementation, don't hesitate to create pull
 request!

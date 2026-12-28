@@ -142,7 +142,7 @@ class VersionFactoryTest extends Specification {
         scmStateParam << [
             scmState().build(),
             scmState().onReleaseTag().build(), // on release tag
-            scmState().onReleaseTag().hasUncomittedChanges().build(), // with uncomitted changes
+            scmState().onReleaseTag().hasUncomittedChanges().build(), // with uncommitted changes
         ]
     }
 
